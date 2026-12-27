@@ -1,124 +1,9 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { strict as assert } from 'node:assert';
-import {
-  setupTestEnv,
-  teardownTestEnv,
-  execGit,
-  getPluginScriptPath,
-  execNodeScript,
-  extractJsonFromOutput
-} from '../../lib/helpers.js';
+import { execGit, execNodeScript, getPluginScriptPath } from '../../lib/helpers.js';
+import { pwdToSessionId } from '../../../plugins/dev-workflow/lib/ccusage-operations.js';
 
-// Re-export generic helpers for convenience
-export { setupTestEnv, teardownTestEnv, execGit };
-
-// ============================================================================
-// Mock Creation Helpers
-// ============================================================================
-
-/**
- * Create a mock ccusage object with specified overrides
- * @param {Object} overrides - Methods to override
- * @returns {Object} Mock ccusage with throwing defaults
- */
-export function createMockCcusage(overrides = {}) {
-  const throwUnexpected = (name) => {
-    throw new Error(`Unexpected call to ccusage.${name}`);
-  };
-
-  return {
-    getProjectsDir: () => throwUnexpected('getProjectsDir'),
-    listLocalSessions: () => throwUnexpected('listLocalSessions'),
-    findRecommendedSession: () => throwUnexpected('findRecommendedSession'),
-    pwdToSessionId: () => throwUnexpected('pwdToSessionId'),
-    validateCostMetrics: () => throwUnexpected('validateCostMetrics'),
-    filterZeroUsageCosts: (costsArray) => ({ filtered: costsArray, removed: [] }),
-    getCleanupPeriodDays: () => 30,
-    ...overrides
-  };
-}
-
-/**
- * Create a mock cost computation object with specified overrides
- * @param {Object} overrides - Methods to override
- * @returns {Object} Mock cost ops with sensible defaults
- */
-export function createMockCost(overrides = {}) {
-  return {
-    computeCosts: async () => ({ success: true, method: 'cum', since: null, costs: [] }),
-    loadBlockData: async () => [],
-    filterZeroUsageCosts: (costs) => ({ filtered: costs, removed: [] }),
-    ...overrides
-  };
-}
-
-/**
- * Create a mock git object with specified overrides
- * @param {Object} overrides - Methods to override
- * @returns {Object} Mock git with throwing defaults
- */
-export function createMockGit(overrides = {}) {
-  const throwUnexpected = (name) => {
-    throw new Error(`Unexpected call to git.${name}`);
-  };
-
-  return {
-    execGit: () => throwUnexpected('execGit'),
-    commit: () => throwUnexpected('commit'),
-    getHeadSha: () => throwUnexpected('getHeadSha'),
-    getLastCostCommitDate: () => null,  // default: no matching cost-trailered commit
-    ...overrides
-  };
-}
-
-/**
- * Create a mock loadSessionData function that returns specified sessions
- * @param {Array} sessions - Array of session objects to return
- * @returns {Function} Async mock function that returns the sessions
- */
-export function createMockLoadSessionData(sessions) {
-  return async () => sessions;
-}
-
-// ============================================================================
-// Result Assertion Helpers
-// ============================================================================
-
-/**
- * Assert on workflow result status and basic structure
- * @param {Object} result - Workflow result object
- * @param {string} expectedStatus - Expected status value
- * @param {Object} checks - Additional checks { hasData, hasMessage, dataChecks }
- */
-export function assertResultStatus(result, expectedStatus, checks = {}) {
-  assert.equal(result.status, expectedStatus, `Status should be ${expectedStatus}`);
-
-  if (checks.hasData !== false) {
-    assert.ok(result.data, 'Should have data property');
-  }
-
-  if (checks.hasMessage) {
-    assert.ok(result.message, 'Should have message property');
-    if (checks.messagePattern) {
-      assert.match(result.message, checks.messagePattern, 'Message should match pattern');
-    }
-  }
-
-  if (checks.dataChecks) {
-    for (const [key, value] of Object.entries(checks.dataChecks)) {
-      if (value instanceof RegExp) {
-        assert.match(result.data[key], value, `data.${key} should match pattern`);
-      } else {
-        assert.equal(result.data[key], value, `data.${key} should equal ${value}`);
-      }
-    }
-  }
-}
-
-// ============================================================================
-// Integration Test Helpers
-// ============================================================================
+const TRAILER_PREFIX = 'Claude-Cost-Metrics: ';
 
 /**
  * Initialize a git repository in test environment
@@ -148,56 +33,43 @@ export function stageFile(testEnv, filename, content = 'test content') {
   execGit(['add', filename], { cwd: testEnv.tmpDir });
 }
 
-/**
- * Execute commit-workflow.js script (commit-with-costs version) and parse JSON result
- * @param {Object} testEnv - Test environment
- * @param {string} action - Action to execute (prepare, commit)
- * @param {Object} options - { args, input }
- * @returns {Object} Parsed JSON result
- */
-export function execCommitWorkflow(testEnv, action, options = {}) {
-  const scriptPath = getPluginScriptPath('dev-workflow', 'commit-with-costs', 'commit-workflow.js');
-
-  const result = execNodeScript(scriptPath, {
-    args: [action, ...(options.args || [])],
-    cwd: testEnv.tmpDir,
-    input: options.input
-  });
-
-  return extractJsonFromOutput(result.stdout);
+/** Session ID Claude Code would give the test repo. git reports the symlink-free path. */
+export function derivedSessionId(testEnv) {
+  return pwdToSessionId(realpathSync(testEnv.tmpDir));
 }
 
 /**
- * Assert on commit message in git log
- * @param {Object} testEnv - Test environment
- * @param {string} expectedSubject - Expected commit subject
- * @param {Array<string>} expectedBodyParts - Parts expected in commit body
+ * Write a transcript for a session under the test's own Claude directory.
+ * `costUSD` on each entry keeps ccusage from fetching prices over the network.
+ * @param {Object} testEnv
+ * @param {string} sessionId
+ * @param {Array<{timestamp: string, model?: string, cost?: number, input?: number, output?: number}>} entries
  */
-export function assertCommitMessage(testEnv, expectedSubject, expectedBodyParts = []) {
-  const gitLogResult = execGit(['log', '-1', '--format=%B'], { cwd: testEnv.tmpDir });
+export function writeTranscript(testEnv, sessionId, entries) {
+  const dir = join(testEnv.tmpDir, '.claude', 'projects', sessionId);
+  mkdirSync(dir, { recursive: true });
+  const lines = entries.map(({ timestamp, model = 'test-model', cost = 0.5, input = 10, output = 20 }, i) => JSON.stringify({
+    timestamp,
+    requestId: `req-${i}`,
+    costUSD: cost,
+    message: { id: `msg-${i}`, model, usage: { input_tokens: input, output_tokens: output } }
+  }));
+  writeFileSync(join(dir, 'transcript.jsonl'), lines.join('\n') + '\n');
+}
 
-  assert.ok(gitLogResult.stdout.includes(expectedSubject),
-    `Commit should contain subject: ${expectedSubject}`);
-
-  expectedBodyParts.forEach(part => {
-    assert.ok(gitLogResult.stdout.includes(part),
-      `Commit should contain: ${part}`);
+/** Run cost-trailer.js against the test's own Claude directory. */
+export function runCostTrailer(testEnv, { cwd = testEnv.tmpDir } = {}) {
+  return execNodeScript(getPluginScriptPath('dev-workflow', 'commit-with-costs', 'cost-trailer.js'), {
+    cwd,
+    env: { CLAUDE_CONFIG_DIR: join(testEnv.tmpDir, '.claude') }
   });
 }
 
-/**
- * Create valid cost metrics for testing
- * @param {Object} overrides - Override defaults
- * @returns {Array} Cost metrics array
- */
-export function createValidCosts(overrides = {}) {
-  return [{
-    model: 'test-model',
-    cost: 0.05,
-    in: 100,
-    out: 50,
-    cacheWrites: 0,
-    cacheReads: 0,
-    ...overrides
-  }];
+/** Parse a single `Claude-Cost-Metrics: {...}` line, rejecting any other output around it. */
+export function parseTrailer(output) {
+  const line = output.replace(/\n$/, '');
+  if (!line.startsWith(TRAILER_PREFIX) || line.includes('\n')) {
+    throw new Error(`Expected exactly one trailer line, got: ${JSON.stringify(output)}`);
+  }
+  return JSON.parse(line.slice(TRAILER_PREFIX.length));
 }

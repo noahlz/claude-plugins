@@ -60,11 +60,11 @@ describe('merge-with-costs/merge-workflow.js', () => {
       assert.equal(result.status, 'in_worktree');
     });
 
-    it('reports not_configured when the config file does not exist', () => {
+    it('derives the session from the repository root when no config exists', () => {
       const result = preflight({ baseDir: REPO, configPath: MISSING_CONFIG, deps: createMockDeps() });
 
-      assert.equal(result.status, 'not_configured');
-      assert.match(result.message, /commit-with-costs/);
+      assert.equal(result.status, 'success');
+      assert.equal(result.data.config_session_id, '-repo');
     });
 
     it('refuses to run from inside a linked worktree', () => {
@@ -720,13 +720,14 @@ describe('merge-with-costs/merge-workflow.js', () => {
       assert.equal(result.message, 'ccusage exploded');
     });
 
-    it('errors when the config cannot be read', async () => {
-      const result = await prepareMerge({
-        configPath: 'test/dev-workflow/merge-with-costs/fixtures/does-not-exist.json',
-        deps: withConfig()
-      });
-      assert.equal(result.status, 'error');
-      assert.match(result.message, /does-not-exist\.json/);
+    it('derives the session from the repository root when no config exists', async () => {
+      const { deps, windows } = pooledDeps({ anchors: { '-repo': EARLY } });
+
+      const result = await prepareMerge({ configPath: MISSING_CONFIG, deps });
+
+      assert.equal(result.status, 'success');
+      assert.equal(result.data.session_id, '-repo');
+      assert.ok(windows.length > 0, 'cost is computed for the derived session');
     });
   });
 });

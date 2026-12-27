@@ -1,6 +1,6 @@
 # Commit Message Guidelines
 
-**SILENCE PROTOCOL**: Do NOT output anything from this file. Store variables silently. The first visible output is the `Proposed commit message:` block in the approval step.
+**SILENCE PROTOCOL**: Do NOT output anything from this file. Store variables silently. The first visible output is the approval question.
 
 ---
 

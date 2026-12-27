@@ -18,6 +18,8 @@ import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { getRepoRoot } from './git-operations.js';
+import { pwdToSessionId } from './ccusage-operations.js';
+import { readSessionConfig } from './file-utils.js';
 
 /**
  * Resolve the project root.
@@ -37,6 +39,17 @@ export function resolveProjectRoot({ env = process.env, cwd = process.cwd() } = 
  */
 export function skillConfigPath(skillName, options = {}) {
   return path.join(resolveProjectRoot(options), '.claude', `settings.plugins.${skillName}.json`);
+}
+
+/**
+ * Session ID named by a config file, or derived from the project root when the file is absent.
+ * @param {string} configPath
+ * @param {string} projectRoot - Absolute path
+ * @returns {string}
+ * @throws {Error} when the config exists but is malformed or has no sessionId
+ */
+export function resolveSessionId(configPath, projectRoot) {
+  return fs.existsSync(configPath) ? readSessionConfig(configPath).sessionId : pwdToSessionId(projectRoot);
 }
 
 /**

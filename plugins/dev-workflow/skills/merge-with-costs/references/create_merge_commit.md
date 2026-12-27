@@ -15,7 +15,7 @@
 
 ```bash
 node "{{PLUGIN_ROOT}}/skills/merge-with-costs/scripts/merge-workflow.js" commit \
-  --costs "{{CURRENT_COST}}" \
+  --costs '{{CURRENT_COST}}' \
   --since "{{COST_SINCE}}" \
   --pooled "{{INCLUDED_SESSIONS}}" \
   <<'EOF'

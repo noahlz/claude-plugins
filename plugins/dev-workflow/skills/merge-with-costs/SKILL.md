@@ -25,9 +25,6 @@ To correct an existing merge commit's cost trailer, skip the checklist and follo
 **Node.js Check**: !`node "${CLAUDE_PLUGIN_ROOT}/lib/check-node-version.js"`
 Halt if ERROR.
 
-**Git Instructions Check**: !`node "${CLAUDE_PLUGIN_ROOT}/skills/commit-with-costs/scripts/check-git-instructions.js"`
-Display any WARNING before proceeding.
-
 **Dependencies**: !`node "${CLAUDE_PLUGIN_ROOT}/lib/check-dependencies.js" "${CLAUDE_PLUGIN_ROOT}"`
 
 ## Rules
@@ -61,9 +58,8 @@ Display any WARNING before proceeding.
 
 ## 0. Pre-flight and Config
 
-Halt if git commands already ran in this turn.
-
-Uses the `commit-with-costs` config; the script locates it. Never create one.
+The script reads the session ID from the `commit-with-costs` config if one exists, otherwise derives it
+from the project root. Never create a config.
 
 ```bash
 node "${CLAUDE_SKILL_DIR}/scripts/merge-workflow.js" preflight
@@ -73,7 +69,6 @@ node "${CLAUDE_SKILL_DIR}/scripts/merge-workflow.js" preflight
 |----------|--------|
 | `success` | Store `data.rerere_enabled` → RERERE_ENABLED. If `data.worktree_sessions` is non-empty, warn (below). Step 1. |
 | `in_worktree` | Halt with the message; re-run from `data.main_worktree_path`. |
-| `not_configured` | Halt: "Run `/commit-with-costs` once to create the config, then re-run this skill." |
 | `session_mismatch` | Halt with the message. Fix: re-run from the configured session's directory, or correct `sessionId` in the config. |
 | `error` | Display the message and halt. |
 
@@ -131,7 +126,7 @@ DELEGATE_TO: `references/resolve_conflicts.md`
 
 ## 5. Generate Commit Message
 
-DELEGATE_TO: `${CLAUDE_PLUGIN_ROOT}/references/message_guidelines.md`
+DELEGATE_TO: `references/message_guidelines.md`
 
 Merge-specific overrides:
 
@@ -148,7 +143,7 @@ git diff --cached --stat
 
 ## 6. Get User Approval
 
-DELEGATE_TO: `${CLAUDE_PLUGIN_ROOT}/references/message_approval.md`
+DELEGATE_TO: `references/message_approval.md`
 
 - "use_full" or "use_subject_only" → Step 7
 - "request_revisions" → return to Step 5

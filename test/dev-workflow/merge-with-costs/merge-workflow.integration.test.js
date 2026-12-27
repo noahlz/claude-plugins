@@ -66,11 +66,11 @@ describe('merge-with-costs/merge-workflow.js (integration)', () => {
       assert.match(json.message, /main working tree/);
     });
 
-    it('reports not_configured when the project has no config', () => {
+    it('derives the session from the repository root when the project has no config', () => {
       const { json } = execMergeWorkflow(testEnv, 'preflight');
 
-      assert.equal(json.status, 'not_configured');
-      assert.match(json.message, /commit-with-costs/);
+      assert.equal(json.status, 'success');
+      assert.equal(json.data.config_session_id, json.data.repo_session_id);
     });
 
     it('refuses a config naming a different project', () => {
