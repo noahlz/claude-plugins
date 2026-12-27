@@ -1,5 +1,28 @@
 # Changelog
 
+# 0.15.0
+- Removed: `commit-only` and `preview-commit-message` skills – Claude Code's built-in commit behavior covers them (#57)
+- Removed: `merge-with-costs` skill – use `/commit-with-costs merge <branch>` instead (#58)
+- Removed: `run-tests` skill and its `broken-build-analyzer` and `failed-test-analyzer` agents – current models run tests and diagnose failures directly (#56)
+- Removed: `react-code-reviewer` agent (#64)
+- Changed: replaced the `test-quality-reviewer` agent with the `review-tests` skill, and folded the `linkedin-reviewer` agent into `craft-linkedin-post` (#64)
+- Changed: moved `tighten-for-llms` from `dev-workflow` to `writing-tools` (#64)
+- Removed: claude.ai skill ZIPs – add this repository as a plugin marketplace on claude.ai instead (#64)
+- Removed: skill config files – `commit-with-costs` and `view-cost-metrics` need no setup, and `update-changelog` uses `CHANGELOG.md` at the repo root or the path named in `CLAUDE.md` (#58, #60)
+- Added: `review-tests` skill in `dev-workflow` breaks the code in a scratch copy and reports which changes no test catches (#64)
+- Changed: costs are tracked per repository, pooling the main checkout and all worktrees, and counted from the latest cost commit on any ref (#58)
+- Changed: costs are priced with `@pydantic/genai-prices` instead of `ccusage` (#59)
+- Changed: `commit-with-costs` rewritten – Claude Code's own git instructions handle the commit, and the skill adds message approval and a cost trailer (#57)
+- Changed: `view-cost-metrics` prints its report without tool calls, and shows total costs only with `ext` or `full` (#59)
+- Changed: `zero-shot` treats reduction percentages as typical results rather than quotas, and tightens frontmatter descriptions (#62)
+- Changed: `tighten-for-llms` tightens frontmatter descriptions, and keeps output formats and the reasons for non-obvious rules (#62)
+- Changed: `craft-linkedin-post` asks only for details missing from the outline (#62)
+- Fixed: cost figures missed some usage and double-counted other usage when sessions entered or left a worktree (#58)
+- Fixed: 1-hour cache writes were priced at the 5-minute rate, long-prompt rates were ignored, and missing prices were reported as $0 (#59)
+- Fixed: `check-claude-changelog` failed once Claude Code's changelog exceeded 1 MB (#54)
+- Fixed: `check-claude-changelog` finds versions through GitHub releases, no longer stops at 10, and says when the list is incomplete (#61)
+- Fixed: `de-llm` no longer adds facts the source doesn't contain (#62)
+
 # 0.14.3
 - Fixed: cost anchor lookup failed silently on large git histories; git failures now report an error instead of `no_anchor` or a silent cumulative figure (#46)
 - Fixed: skill configs now resolve against the project root (`CLAUDE_PROJECT_DIR`, else git toplevel) instead of cwd; first-time setup refuses to overwrite an existing config (#44)
