@@ -31,17 +31,3 @@ export function readSessionConfig(configPath, { fs: fsModule = fs } = {}) {
   }
   return config;
 }
-
-/**
- * Compile a regex pattern, throwing a descriptive error if invalid
- * @param {string} pattern - Regex pattern string
- * @param {string} flags - Regex flags (default: 'gm')
- * @returns {RegExp} - Compiled regex
- */
-export function compilePattern(pattern, flags = 'gm') {
-  try {
-    return new RegExp(pattern, flags);
-  } catch (err) {
-    throw new Error(`Invalid regex pattern "${pattern}": ${err.message}`);
-  }
-}
