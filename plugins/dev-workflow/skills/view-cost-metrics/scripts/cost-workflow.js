@@ -29,25 +29,23 @@ function costTable(rows) {
   ].join('\n');
 }
 
-function formatReport({ sessionId, since, incremental, cumulative }, { extended, cleanupPeriodDays }) {
-  const allUsage = `all recorded usage (last ${cleanupPeriodDays} days)`;
+function formatReport({ sessionId, since, incremental, cumulative }, { extended }) {
   const sections = since
     ? [
         `**Since the last cost commit (${since})**`,
         incremental.length > 0 ? costTable(incremental) : 'No usage.',
-        ...(extended ? [`**Extended: ${allUsage}**`, costTable(cumulative)] : [])
+        ...(extended ? [`**Extended: all recorded usage**`, costTable(cumulative)] : [])
       ]
     // The next cost commit would record all of it, so it is shown without `ext` too
-    : [`**No cost commit yet: ${allUsage}**`, costTable(cumulative)];
+    : [`**No cost commit yet: all recorded usage**`, costTable(cumulative)];
   return [`Project: \`${sessionId}\``, ...sections].join('\n\n');
 }
 
 try {
   // Imported here so that a missing dependency is also printed as text
   const { computeRepoCosts } = await import('../../../lib/repo-costs.js');
-  const { getCleanupPeriodDays } = await import('../../../lib/transcripts.js');
   const extended = /\b(ext|extended|full)\b/i.test(readRequest());
-  console.log(formatReport(await computeRepoCosts(), { extended, cleanupPeriodDays: getCleanupPeriodDays() }));
+  console.log(formatReport(await computeRepoCosts(), { extended }));
 } catch (error) {
   console.log(`Could not compute costs: ${error.message}`);
 }

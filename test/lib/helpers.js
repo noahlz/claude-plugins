@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -102,16 +102,6 @@ export function teardownTestEnv(testEnv) {
 
 
 /**
- * Read fixture file
- * @param {string} fixtureName - Name of fixture file in tests/fixtures/
- * @returns {string} File contents
- */
-export function readFixture(pluginName, fixtureName) {
-  const fixturePath = join(TESTS_ROOT, pluginName, 'fixtures', fixtureName);
-  return readFileSync(fixturePath, 'utf8');
-}
-
-/**
  * Execute a Node.js script with given options
  * @param {string} scriptPath - Path to Node.js script
  * @param {object} options - Options { cwd, env, input, args }
@@ -161,35 +151,3 @@ export function getPluginLibPath(pluginName, scriptName) {
   return join(PLUGIN_ROOT, pluginName, 'lib', scriptName);
 }
 
-/**
- * Extract JSON from output that may have npm audit or other non-JSON text before it
- * @param {string} output - Output string that may contain JSON
- * @returns {Object|null} Parsed JSON object or null if no JSON found
- */
-export function extractJsonFromOutput(output) {
-  // Find the first { character which marks the start of JSON
-  const jsonStart = output.indexOf('{');
-  if (jsonStart === -1) {
-    return null;
-  }
-
-  // Try to parse from that point onward
-  const jsonPart = output.substring(jsonStart);
-  try {
-    return JSON.parse(jsonPart);
-  } catch (e) {
-    return null;
-  }
-}
-
-
-/**
- * Read and parse a JSON file
- * @param {string} filePath - Absolute path to JSON file
- * @returns {Object} Parsed JSON object
- */
-export function readJsonFile(filePath) {
-  return JSON.parse(readFileSync(filePath, 'utf-8'));
-}
-
-export { TESTS_ROOT, PLUGIN_ROOT };

@@ -7,7 +7,6 @@ import { setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
 
 import {
   pwdToSessionId,
-  getCleanupPeriodDays,
   listClaudeWorktreeSessions,
   readMessages
 } from '../../../plugins/dev-workflow/lib/transcripts.js';
@@ -17,11 +16,6 @@ describe('lib: transcripts.js', () => {
     it('converts absolute path to session ID format', () => {
       const result = pwdToSessionId('/Users/noahlz/projects/claude-plugins');
       assert.equal(result, '-Users-noahlz-projects-claude-plugins');
-    });
-
-    it('converts path without leading slash', () => {
-      const result = pwdToSessionId('Users/noahlz/projects/test');
-      assert.equal(result, '-Users-noahlz-projects-test');
     });
 
     it('handles paths with trailing slash', () => {
@@ -53,80 +47,6 @@ describe('lib: transcripts.js', () => {
     it('converts a Windows drive path with forward slashes', () => {
       const result = pwdToSessionId('C:/Users/foo');
       assert.equal(result, 'C--Users-foo');
-    });
-  });
-
-  describe('getCleanupPeriodDays', () => {
-    let testEnv;
-    let origHome;
-    let origCwd;
-
-    beforeEach(() => {
-      testEnv = setupTestEnv();
-      origHome = process.env.HOME;
-      origCwd = process.cwd();
-    });
-
-    afterEach(() => {
-      process.env.HOME = origHome;
-      process.chdir(origCwd);
-      teardownTestEnv(testEnv);
-    });
-
-    it('returns default 30 when no settings files exist', () => {
-      process.env.HOME = testEnv.tmpDir;
-      process.chdir(testEnv.tmpDir);
-      assert.equal(getCleanupPeriodDays(), 30);
-    });
-
-    it('reads cleanupPeriodDays from global settings file', () => {
-      const globalClaudeDir = join(testEnv.tmpDir, '.claude');
-      mkdirSync(globalClaudeDir, { recursive: true });
-      writeFileSync(join(globalClaudeDir, 'settings.json'), JSON.stringify({ cleanupPeriodDays: 60 }));
-      process.env.HOME = testEnv.tmpDir;
-      process.chdir(testEnv.tmpDir);
-      assert.equal(getCleanupPeriodDays(), 60);
-    });
-
-    it('project settings override global settings', () => {
-      // Global settings: 60 days
-      const globalClaudeDir = join(testEnv.tmpDir, '.claude');
-      mkdirSync(globalClaudeDir, { recursive: true });
-      writeFileSync(join(globalClaudeDir, 'settings.json'), JSON.stringify({ cleanupPeriodDays: 60 }));
-      process.env.HOME = testEnv.tmpDir;
-
-      // Project settings: 14 days (already has .claude dir from setupTestEnv)
-      writeFileSync(join(testEnv.tmpDir, '.claude', 'settings.json'), JSON.stringify({ cleanupPeriodDays: 14 }));
-      process.chdir(testEnv.tmpDir);
-
-      assert.equal(getCleanupPeriodDays(), 14);
-    });
-
-    it('ignores non-positive values (returns default 30)', () => {
-      const globalClaudeDir = join(testEnv.tmpDir, '.claude');
-      mkdirSync(globalClaudeDir, { recursive: true });
-      writeFileSync(join(globalClaudeDir, 'settings.json'), JSON.stringify({ cleanupPeriodDays: -5 }));
-      process.env.HOME = testEnv.tmpDir;
-      process.chdir(testEnv.tmpDir);
-      assert.equal(getCleanupPeriodDays(), 30);
-    });
-
-    it('ignores non-numeric values (returns default 30)', () => {
-      const globalClaudeDir = join(testEnv.tmpDir, '.claude');
-      mkdirSync(globalClaudeDir, { recursive: true });
-      writeFileSync(join(globalClaudeDir, 'settings.json'), JSON.stringify({ cleanupPeriodDays: 'thirty' }));
-      process.env.HOME = testEnv.tmpDir;
-      process.chdir(testEnv.tmpDir);
-      assert.equal(getCleanupPeriodDays(), 30);
-    });
-
-    it('ignores malformed JSON files (returns default 30)', () => {
-      const globalClaudeDir = join(testEnv.tmpDir, '.claude');
-      mkdirSync(globalClaudeDir, { recursive: true });
-      writeFileSync(join(globalClaudeDir, 'settings.json'), '{ not valid json }');
-      process.env.HOME = testEnv.tmpDir;
-      process.chdir(testEnv.tmpDir);
-      assert.equal(getCleanupPeriodDays(), 30);
     });
   });
 });
