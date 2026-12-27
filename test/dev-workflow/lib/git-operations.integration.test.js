@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { writeFileSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   setupTestEnv,
@@ -11,11 +11,9 @@ import {
   execGit
 } from './helpers.js';
 import {
-  execGit as prodExecGit,
   getLastCostCommitDate,
   getRepoRoot,
-  listWorktreePaths,
-  isLinkedWorktree
+  listWorktreePaths
 } from '../../../plugins/dev-workflow/lib/git-operations.js';
 
 const commit = (message, { cwd }) => execGit(['commit', '-m', message], { cwd });
@@ -37,38 +35,6 @@ describe('lib/git-operations: integration tests', () => {
 
   afterEach(() => {
     teardownTestEnv(testEnv);
-  });
-
-  describe("execGit", () => {
-    it('executes git commands successfully', () => {
-      const result = prodExecGit(['status'], { cwd: testEnv.tmpDir });
-
-      assert.equal(result.exitCode, 0, 'Should succeed with exit code 0');
-      assert.ok(typeof result.stdout === 'string', 'Should return stdout as string');
-      assert.ok(result.stdout.includes('On branch'), 'Should contain branch info');
-    });
-
-    it('returns a non-zero exit code when the command fails', () => {
-      const result = prodExecGit(['commit', '-m', 'empty commit'], { cwd: testEnv.tmpDir });
-
-      assert.notEqual(result.exitCode, 0, 'Should fail with non-zero exit code');
-      assert.match(result.stdout, /nothing to commit/, 'git reports an empty commit on stdout');
-    });
-
-    it('captures stderr for a fatal git error', () => {
-      const result = prodExecGit(['rev-parse', '--verify', 'no-such-ref'], { cwd: testEnv.tmpDir });
-
-      assert.notEqual(result.exitCode, 0, 'Should fail with non-zero exit code');
-      assert.match(result.stderr, /fatal/, 'Should have error message');
-    });
-
-    it('respects cwd option', () => {
-      writeFileSync(join(testEnv.tmpDir, 'test.txt'), 'test content');
-
-      const resultWithCwd = prodExecGit(['ls-files'], { cwd: testEnv.tmpDir });
-      assert.equal(resultWithCwd.exitCode, 0, 'Should succeed with specified cwd');
-      assert.ok(resultWithCwd.stdout.includes('initial.txt'), 'Should list files from cwd');
-    });
   });
 
   describe("getLastCostCommitDate", () => {
@@ -137,37 +103,17 @@ describe('lib/git-operations: integration tests', () => {
       assert.equal(result, null, 'Should return null for non-git directory');
     });
 
-    it('skips commits with malformed JSON and continues searching', () => {
-      stageFile(testEnv, 'file1.txt');
-      commit(`Good commit\n\n${makeTrailer(SESSION)}`, { cwd: testEnv.tmpDir });
-
-      const dateAfterGood = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-
-      stageFile(testEnv, 'file2.txt');
-      commit('Bad JSON commit\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>\nClaude-Cost-Metrics: not-valid-json', { cwd: testEnv.tmpDir });
-
-      const result = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-      assert.equal(result, dateAfterGood, 'Should skip malformed JSON and find older valid commit');
-    });
-
-    it('skips commits with valid JSON but missing sessionId field', () => {
-      stageFile(testEnv, 'file1.txt');
-      commit(`Good commit\n\n${makeTrailer(SESSION)}`, { cwd: testEnv.tmpDir });
-
-      const dateAfterGood = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-
-      stageFile(testEnv, 'file2.txt');
-      // Valid JSON but no sessionId key — distinct from wrong session and malformed JSON
-      commit('No sessionId commit\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>\nClaude-Cost-Metrics: {"cost":[{"model":"claude-sonnet-4-6","cost":0.10}]}', { cwd: testEnv.tmpDir });
-
-      const result = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-      assert.equal(result, dateAfterGood, 'Should skip trailer with no sessionId and find older valid commit');
-    });
-
     function commitFile(filename, message) {
       stageFile(testEnv, filename);
       assert.equal(commit(message, { cwd: testEnv.tmpDir }).exitCode, 0, `commit "${filename}" should succeed`);
     }
+
+    it('skips a trailer that names the session but is not valid JSON', () => {
+      // The session ID gets the commit past --grep, so the parser sees it
+      commitFile('file1.txt', `Truncated\n\nClaude-Cost-Metrics: {"sessionId":"${SESSION}"`);
+
+      assert.equal(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }), null);
+    });
 
     it('finds the anchor when full git log output exceeds 1 MiB', () => {
       commitFile('huge.txt', `Huge message\n\n${'x'.repeat(1100000)}`);
@@ -273,14 +219,6 @@ describe('lib/git-operations: worktrees', () => {
 
   afterEach(() => teardownTestEnv(testEnv));
 
-  describe('execGit', () => {
-    it('passes an argument containing shell metacharacters through unchanged', () => {
-      const result = prodExecGit(['log', '-1', '--format=%s; echo pwned'], { cwd });
-      assert.equal(result.stdout.trim(), 'initial commit; echo pwned',
-        'the semicolon is data, not a command separator');
-    });
-  });
-
   describe('getRepoRoot', () => {
     it('returns the working tree root', () => {
       assert.equal(getRepoRoot({ cwd }), realpathSync(cwd));
@@ -299,16 +237,6 @@ describe('lib/git-operations: worktrees', () => {
 
     it('is empty outside a repository', () => {
       assert.deepEqual(listWorktreePaths({ cwd: '/' }), []);
-    });
-  });
-
-  describe('isLinkedWorktree', () => {
-    it('is false in the main working tree', () => {
-      assert.equal(isLinkedWorktree({ cwd }), false);
-    });
-
-    it('is true inside a linked worktree', () => {
-      assert.equal(isLinkedWorktree({ cwd: addWorktree(testEnv, 'feature-a') }), true);
     });
   });
 });

@@ -4,7 +4,6 @@ description: Inspect commits since last release and compose changelog entries. U
 effort: low
 allowed-tools:
   - Bash(git *)
-  - Bash(node *)
   - Read
   - Edit
   - AskUserQuestion
@@ -17,7 +16,7 @@ Activate only on `/update-changelog` or explicit request. Follow steps EXACTLY.
 # Workflow Checklist
 
 ```
-- [ ] 0. Config check
+- [ ] 0. Locate changelog
 - [ ] 1. Detect latest tag
 - [ ] 2. Collect commits
 - [ ] 3. Read existing changelog
@@ -33,14 +32,11 @@ Activate only on `/update-changelog` or explicit request. Follow steps EXACTLY.
 
 ---
 
-## Step 0 — Config Check
+## Step 0 — Locate Changelog
 
-Run: `node "${CLAUDE_PLUGIN_ROOT}/lib/skill-config.js" read update-changelog`
+CHANGELOG_PATH = the path named in the project's instructions, else `CHANGELOG.md` in the directory printed by `git rev-parse --show-toplevel`.
 
-Fields: `projectRoot`, `config` (null if missing). `changelogPath` is relative to `projectRoot`. Access the config only via `skill-config.js`.
-
-- **`config` present** → `projectRoot` + `config.changelogPath` → CHANGELOG_PATH (absolute). Verify with `test -f "{{CHANGELOG_PATH}}"`. If missing, ask for the correct path (default: `CHANGELOG.md`, relative to project root) and update: `node "${CLAUDE_PLUGIN_ROOT}/lib/skill-config.js" write update-changelog '{"changelogPath":"{{RELATIVE_PATH}}"}' --replace`
-- **`config` null** → say config is missing; ask: "Where is your changelog file, relative to the project root? (default: `CHANGELOG.md`)" Write: `node "${CLAUDE_PLUGIN_ROOT}/lib/skill-config.js" write update-changelog '{"changelogPath":"{{RELATIVE_PATH}}"}'`. CHANGELOG_PATH = `projectRoot` + that path.
+If that file is missing, look for a likely changelog in the repo and confirm it with the user. If there is none, ask for the path.
 
 ## Step 1 — Detect Latest Tag
 

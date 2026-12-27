@@ -7,7 +7,7 @@
 
 import path from 'path';
 import { computeCosts } from './cost-computation.js';
-import { getLastCostCommitDate, getRepoRoot, isLinkedWorktree, listWorktreePaths } from './git-operations.js';
+import { getLastCostCommitDate, getRepoRoot, listWorktreePaths } from './git-operations.js';
 import { loadPrices } from './pricing.js';
 import { listClaudeWorktreeSessions, pwdToSessionId, readMessages } from './transcripts.js';
 
@@ -23,8 +23,9 @@ import { listClaudeWorktreeSessions, pwdToSessionId, readMessages } from './tran
  */
 export function resolveRepoSessions({ cwd = process.cwd() } = {}) {
   const worktrees = listWorktreePaths({ cwd });
-  // In a submodule, git lists the main worktree as its git directory, so prefer the toplevel there
-  const main = isLinkedWorktree({ cwd }) ? worktrees[0] : getRepoRoot({ cwd }) ?? path.resolve(cwd);
+  const root = getRepoRoot({ cwd }) ?? path.resolve(cwd);
+  // In a submodule, git lists the main worktree as its git directory, so the root is not in the list
+  const main = worktrees.includes(root) ? worktrees[0] : root;
   const sessionId = pwdToSessionId(main);
 
   return {

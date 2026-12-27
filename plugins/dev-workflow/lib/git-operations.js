@@ -5,7 +5,7 @@ import { execFileSync } from 'child_process';
  * execFileSync rather than execSync so branch names and format strings containing
  * shell metacharacters reach git unmangled.
  */
-export function execGit(args, options = {}) {
+function execGit(args, options = {}) {
   const { cwd = process.cwd(), input = '' } = options;
 
   try {
@@ -111,18 +111,4 @@ export function listWorktreePaths(options = {}) {
     .split('\n')
     .filter(line => line.startsWith('worktree '))
     .map(line => line.slice('worktree '.length).trim());
-}
-
-/**
- * True when cwd is a linked worktree rather than the main working tree.
- * A linked worktree's own git dir sits under the main repository's common dir,
- * so the two paths differ only there.
- * @param {Object} options - { cwd }
- * @returns {boolean}
- */
-export function isLinkedWorktree(options = {}) {
-  const gitDir = execGit(['rev-parse', '--absolute-git-dir'], options);
-  const commonDir = execGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], options);
-  if (gitDir.exitCode !== 0 || commonDir.exitCode !== 0) return false;
-  return gitDir.stdout.trim() !== commonDir.stdout.trim();
 }

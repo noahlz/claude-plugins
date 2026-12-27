@@ -8,7 +8,6 @@ Detects the latest semver tag, collects commits since that tag, filters out non-
 
 ## Prerequisites
 
-- `node` version 22+
 - `git` with at least one semver-style tag (`v1.2.3`, `1.2.3`, `release-1.2.3`, etc.)
 
 ## Usage
@@ -23,15 +22,9 @@ Or tell Claude: "update changelog", "add changelog entries", "what goes in the c
 
 Reads the existing changelog before writing anything to detect format. When the latest changelog version matches the latest git tag, prompts for the next version (Major, Minor, Patch with computed values, `NEXT_RELEASE`, or custom). When the latest changelog entry is already newer than the latest tag, asks whether to append to that section or create a new versioned section.
 
-## Configuration
+## Changelog Location
 
-On first run, prompts for your changelog file path and writes:
-
-`.claude/settings.plugins.update-changelog.json`
-
-```json
-{ "changelogPath": "./CHANGELOG.md" }
-```
+Uses `CHANGELOG.md` in the repository root. If yours is elsewhere, name its path in the project's `CLAUDE.md`. Otherwise the skill looks for it and asks you to confirm.
 
 ## Edge Cases
 

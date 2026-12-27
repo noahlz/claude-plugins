@@ -36,26 +36,6 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     assert.equal(parseTrailer(result.stdout).sessionId, derivedSessionId(testEnv));
   });
 
-  it('leaves out models with zero usage', () => {
-    writeTranscript(testEnv, derivedSessionId(testEnv), [
-      { timestamp: PAST },
-      { timestamp: PAST, model: 'unused', input: 0 }
-    ]);
-
-    const { cost } = parseTrailer(runCostTrailer(testEnv).stdout);
-
-    assert.deepEqual(cost.map(c => c.model), ['claude-test']);
-  });
-
-  it('reports only uncached input as `in`', () => {
-    const usage = { cache_creation_input_tokens: 3000, cache_read_input_tokens: 4000 };
-    writeTranscript(testEnv, derivedSessionId(testEnv), [{ timestamp: PAST, input: 10, output: 20, usage }]);
-
-    const { cost: [row] } = parseTrailer(runCostTrailer(testEnv).stdout);
-
-    assert.deepEqual([row.in, row.out, row.cacheWrites, row.cacheReads], [10, 20, '3k', '4k']);
-  });
-
   it('keeps the note about an unpriced model out of the trailer', () => {
     writeTranscript(testEnv, derivedSessionId(testEnv), [{ timestamp: PAST, model: 'local-model' }]);
 

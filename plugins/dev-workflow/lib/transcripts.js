@@ -39,17 +39,8 @@ export function listClaudeWorktreeSessions(repoSessionId) {
  * @returns {string} - Session ID
  */
 export function pwdToSessionId(dirPath) {
-  // Claude Code encodes a project path by replacing every non-alphanumeric character with a
-  // dash, not just separators: "/repo/.claude/worktrees/x" becomes "-repo--claude-worktrees-x".
-  // Dropping the dot would miss every worktree living under a dot-directory.
-  const encode = (segment) => segment.replace(/[^A-Za-z0-9]/g, '-');
-
-  // Windows: C:\Users\foo -> C--Users-foo (drive letter; no leading dash)
-  if (/^[A-Za-z]:/.test(dirPath)) {
-    return encode(dirPath);
-  }
-  // Unix: /Users/foo -> -Users-foo
-  return `-${encode(dirPath.replace(/^\//, ''))}`;
+  // Every non-alphanumeric character becomes a dash, not just separators: "/repo/.claude" is "-repo--claude"
+  return dirPath.replace(/[^A-Za-z0-9]/g, '-');
 }
 
 /**
@@ -118,36 +109,4 @@ export function readMessages(sessionIds) {
   }
 
   return [...messages.values()];
-}
-
-/**
- * Get the cleanup period in days from Claude settings.
- * Reads cleanupPeriodDays from ~/.claude/settings.json, with project-level
- * .claude/settings.json taking precedence. Defaults to 30 if unset or unparseable.
- * @returns {number} - Cleanup period in days
- */
-export function getCleanupPeriodDays() {
-  const DEFAULT_DAYS = 30;
-
-  const settingsFiles = [
-    path.join(os.homedir(), '.claude', 'settings.json'),
-    path.join('.claude', 'settings.json')
-  ];
-
-  let result = DEFAULT_DAYS;
-
-  for (const filePath of settingsFiles) {
-    try {
-      const raw = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(raw);
-      const value = parsed.cleanupPeriodDays;
-      if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-        result = value;
-      }
-    } catch {
-      // File missing or unparseable — skip
-    }
-  }
-
-  return result;
 }

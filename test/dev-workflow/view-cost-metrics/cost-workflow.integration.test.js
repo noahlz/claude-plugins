@@ -32,7 +32,7 @@ describe('view-cost-metrics: cost-workflow.js', () => {
 
     assert.equal(report(), `Project: \`${derivedSessionId(testEnv)}\`
 
-**No cost commit yet: all recorded usage (last 30 days)**
+**No cost commit yet: all recorded usage**
 
 | Model | Cost | In | Out | Cache writes | Cache reads |
 |---|--:|--:|--:|--:|--:|
