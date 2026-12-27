@@ -32,24 +32,30 @@ export async function readCommitMessage(inputStream = null) {
 }
 
 /**
- * Assemble the full commit message with attribution and cost trailers.
+ * Format the cost trailer line, without a trailing newline.
  * `since` is omitted when absent, as it does not apply in cumulative mode.
  * `pooled` lists additional sessions whose cost the commit counted; omitted when empty.
  * `sessionId` (the primary session) goes last to keep the compact fields at the front of the trailer.
  * @returns {string}
  */
-export function buildCommitMessage({ subject, body, method, costs, since, pooled, sessionId }) {
-  const trailer = JSON.stringify({
+export function formatCostTrailer({ method, costs, since, pooled, sessionId }) {
+  return `Claude-Cost-Metrics: ${JSON.stringify({
     method,
     cost: costs,
     ...(since ? { since } : {}),
     ...(pooled?.length ? { pooled } : {}),
     sessionId
-  });
+  })}`;
+}
 
+/**
+ * Assemble the full commit message with attribution and cost trailers.
+ * @returns {string}
+ */
+export function buildCommitMessage({ subject, body, ...metrics }) {
   const parts = [subject];
   if (body) parts.push(body);
-  parts.push(`${ATTRIBUTION}\nClaude-Cost-Metrics: ${trailer}`);
+  parts.push(`${ATTRIBUTION}\n${formatCostTrailer(metrics)}`);
 
   return parts.join('\n\n');
 }

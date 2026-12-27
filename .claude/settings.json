@@ -1,5 +1,4 @@
 {
-  "includeGitInstructions": false,
   "hooks": {
     "Stop": [
       {

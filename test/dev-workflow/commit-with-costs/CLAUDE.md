@@ -1,6 +1,6 @@
 # Testing: commit-with-costs
 
-Helpers in [`./helpers.js`](./helpers.js). Integration tests use `setupGitRepo(testEnv)` — must be called in `beforeEach()` to configure git user.
+Helpers in [`./helpers.js`](./helpers.js). Integration tests use `setupGitRepo(testEnv)` — must be called in `beforeEach()` to configure git user. `writeTranscript` and `runCostTrailer` keep ccusage inside the test directory, away from your real `~/.claude`.
 
 ## Claude-Cost-Metrics Trailer Formats
 

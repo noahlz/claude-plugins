@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 
-import fs from 'fs';
 import path from 'path';
 import * as git from '../../../lib/git-operations.js';
 import * as ccusage from '../../../lib/ccusage-operations.js';
 import { computePooledCosts } from '../../../lib/cost-computation.js';
 import { createCommit } from '../../../lib/commit-operations.js';
-import { readSessionConfig } from '../../../lib/file-utils.js';
-import { skillConfigPath } from '../../../lib/skill-config.js';
+import { resolveSessionId, skillConfigPath } from '../../../lib/skill-config.js';
 import { pathToFileURL } from 'url';
 
 // merge-with-costs shares commit-with-costs configuration
@@ -127,8 +125,8 @@ function preflight(options = {}) {
       main_worktree_path: gitOps.getMainWorktreePath({ cwd: baseDir })
     };
 
-    // Checked before the config: a linked worktree has its own project root, so its config
-    // is usually absent, and "not configured" would hide the real problem.
+    // Checked before the session ID: a linked worktree has its own project root, so the ID
+    // would resolve to the worktree's session rather than the project's.
     if (worktreeData.in_linked_worktree) {
       return {
         status: 'in_worktree',
@@ -137,15 +135,7 @@ function preflight(options = {}) {
       };
     }
 
-    if (!configPath || !fs.existsSync(configPath)) {
-      return {
-        status: 'not_configured',
-        data: { ...worktreeData, config_path: configPath || null },
-        message: 'No commit-with-costs config for this project. Run /commit-with-costs once to create it.'
-      };
-    }
-
-    const configSessionId = readSessionConfig(configPath).sessionId;
+    const configSessionId = resolveSessionId(configPath, repoRoot);
     const cwdSessionId = ccusageOps.pwdToSessionId(path.resolve(baseDir));
     const repoSessionId = ccusageOps.pwdToSessionId(path.resolve(repoRoot));
 
@@ -500,8 +490,7 @@ async function prepareMerge(options = {}) {
   }
 
   try {
-    // readSessionConfig throws when the file is missing or carries no sessionId
-    const { sessionId } = readSessionConfig(configPath);
+    const sessionId = resolveSessionId(configPath, gitOps.getRepoRoot({ cwd: baseDir }));
 
     // A worktree session id is the project id followed by the encoded worktree subpath
     const invalid = includeSessions.find(id => !id.startsWith(`${sessionId}-`) || !ccusageOps.hasSessionData(id));
@@ -614,11 +603,9 @@ async function commitMerge(options = {}) {
     };
   }
 
-  const config = readSessionConfig(configPath);
-
   return createCommit({
     baseDir,
-    sessionId: config.sessionId,
+    sessionId: resolveSessionId(configPath, deps.git.getRepoRoot({ cwd: baseDir })),
     costs,
     method: 'merge',
     since,
