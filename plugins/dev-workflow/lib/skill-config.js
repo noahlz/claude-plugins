@@ -5,8 +5,7 @@
 // Paths resolve against the project root, never the working directory: a Claude Code session
 // can sit in any subdirectory, and a cwd-relative path there misses the existing config.
 // Project root is CLAUDE_PROJECT_DIR when set, else the git toplevel, else cwd. Inside a linked
-// worktree the toplevel is the worktree itself: Claude Code keys sessions to the launch
-// directory, so a session launched in a worktree needs its own config.
+// worktree the toplevel is the worktree itself.
 //
 // Usage:
 //   node skill-config.js check <skill>                  → "✓ Configuration found: <path>" | "NOT_CONFIGURED: <path>"
@@ -18,8 +17,6 @@ import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { getRepoRoot } from './git-operations.js';
-import { pwdToSessionId } from './ccusage-operations.js';
-import { readSessionConfig } from './file-utils.js';
 
 /**
  * Resolve the project root.
@@ -33,23 +30,12 @@ export function resolveProjectRoot({ env = process.env, cwd = process.cwd() } = 
 
 /**
  * Absolute path of a skill's config file under the project root.
- * @param {string} skillName - e.g. "commit-with-costs"
+ * @param {string} skillName - e.g. "update-changelog"
  * @param {object} options - { env, cwd }
  * @returns {string}
  */
 export function skillConfigPath(skillName, options = {}) {
   return path.join(resolveProjectRoot(options), '.claude', `settings.plugins.${skillName}.json`);
-}
-
-/**
- * Session ID named by a config file, or derived from the project root when the file is absent.
- * @param {string} configPath
- * @param {string} projectRoot - Absolute path
- * @returns {string}
- * @throws {Error} when the config exists but is malformed or has no sessionId
- */
-export function resolveSessionId(configPath, projectRoot) {
-  return fs.existsSync(configPath) ? readSessionConfig(configPath).sessionId : pwdToSessionId(projectRoot);
 }
 
 /**

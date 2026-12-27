@@ -11,8 +11,7 @@ import {
   getPluginLibPath,
   extractJsonFromOutput
 } from '../../lib/helpers.js';
-import { setupGitRepo } from '../commit-with-costs/helpers.js';
-import { addWorktree, commitOnBranch } from '../merge-with-costs/helpers.js';
+import { addWorktree, setupGitRepo } from '../commit-with-costs/helpers.js';
 import {
   resolveProjectRoot,
   skillConfigPath,
@@ -20,7 +19,7 @@ import {
   writeSkillConfig
 } from '../../../plugins/dev-workflow/lib/skill-config.js';
 
-const SKILL = 'commit-with-costs';
+const SKILL = 'update-changelog';
 const NO_ENV = {};
 
 describe('lib: skill-config.js', () => {
@@ -54,9 +53,8 @@ describe('lib: skill-config.js', () => {
     });
 
     it('resolves a linked worktree to its own toplevel, not the main working tree', () => {
-      commitOnBranch(testEnv, 'feature-a', 'a.txt', 'a');
       const worktree = addWorktree(testEnv, 'feature-a');
-      assert.ok(existsSync(join(worktree, 'a.txt')), 'worktree should check out the committed branch');
+      assert.ok(existsSync(join(worktree, 'initial.txt')), 'worktree should be checked out');
 
       assert.equal(resolveProjectRoot({ env: NO_ENV, cwd: worktree }), realpathSync(worktree));
     });

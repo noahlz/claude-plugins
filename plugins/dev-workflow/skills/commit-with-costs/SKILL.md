@@ -1,6 +1,7 @@
 ---
 name: commit-with-costs
-description: Create a git commit with a trailer for the project's cost since the last cost commit. Use when the user asks to commit with costs or to track what a commit cost.
+description: Create a git commit or merge commit with a trailer for the repository's cost since the last cost commit. Use when the user asks to commit or merge with costs, or to track what a commit cost.
+argument-hint: "[merge <branch>]"
 effort: low
 allowed-tools:
   - AskUserQuestion
@@ -19,14 +20,29 @@ the `question` field so the user can see it. Options:
 - **Commit**: use the message as shown.
 - **More details**: add a body explaining what changed and why, then ask again. Once the message has a body, offer
   **Shorter** instead.
-- **Cancel**: stop without committing.
+- **Cancel**: stop without committing. For a merge, run `git merge --abort`.
 
 Treat any other answer as revision instructions: redraft, then ask again.
 
-Once approved, add the project's cost since the last cost commit to the `git commit` call:
+Once approved, add the repository's cost since the last cost commit to the `git commit` call:
 
 ```bash
 COST=$(node "${CLAUDE_SKILL_DIR}/scripts/cost-trailer.js") && git commit ... --trailer "$COST"
 ```
 
 If the script fails, show its error and don't commit without the trailer unless the user agrees.
+
+The script counts the main checkout and all its worktrees, so it gives the same result from any of them.
+
+## Merging
+
+When asked to merge with costs, repeat these steps for each branch. If no branch was named, show
+`git branch --no-merged` and ask which to merge.
+
+1. Run `git merge --no-ff --no-commit <branch>` in the checkout of the branch being merged into. Stop if there is
+   nothing to merge.
+2. Resolve any conflicts. Show the user each resolution before staging it.
+3. Commit as above, with the message `Merge <branch>`.
+
+If the commit fails, leave the merge staged so that resolved conflicts survive, and tell the user it is still in
+progress.

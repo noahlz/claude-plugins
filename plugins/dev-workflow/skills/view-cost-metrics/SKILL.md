@@ -21,10 +21,8 @@ Follow the workflow steps EXACTLY.
 # Skill Workflow Checklist
 
 ```
-- [ ] 0. Prerequisites
-- [ ] 1. Resolve SessionID
-- [ ] 2. Fetch cost data
-- [ ] 3. Display costs
+- [ ] 1. Fetch cost data
+- [ ] 2. Display costs
 ```
 
 ---
@@ -54,53 +52,15 @@ All script outputs return JSON. Extract fields and store in variables.
 
 # Skill Workflow Instructions
 
-## 0. Prerequisites
-
-**SKILL_NAME**: view-cost-metrics
-
-**MODE**: Determine from `$ARGUMENTS`: if it contains "cumulative" or "cum" → `cumulative`; otherwise → `incremental` (default, also matches "incremental" or "inc")
-
-**SKILL_CONFIG**: !`node "${CLAUDE_PLUGIN_ROOT}/lib/skill-config.js" check view-cost-metrics`
-
-**Configuration Routing:**
-- If `SKILL_CONFIG` starts with `✓ Configuration found` → Step 1a
-- If `SKILL_CONFIG` starts with `NOT_CONFIGURED` → Step 1b
-
-Config lives at the project root. Access it only via `skill-config.js`, never by relative path.
-
-## 1. Resolve SessionID
-
-### 1a. Load existing configuration
-
-→ Step 2 (`--config` reads the project config).
-
-### 1b. Create new configuration
-
-→ **MANDATORY:** Tell the user: "⚠️  Skill configuration not found! ({{path from SKILL_CONFIG}}). Let's create it:"
-
-→ Run Bash command to list available sessions:
-```bash
-node "${CLAUDE_SKILL_DIR}/scripts/cost-workflow.js" list-sessions
-```
-
-→ Parse JSON output: Extract sessions array from `data.sessions` field.
-→ Use AskUserQuestion to ask user "Select a Claude Code session:" with options from first 4 sessions.
-→ Extract selected session ID and store in `SESSION_ID` variable.
-
-→ Write config file:
-```bash
-node "${CLAUDE_PLUGIN_ROOT}/lib/skill-config.js" write view-cost-metrics '{"sessionId":"{{SESSION_ID}}"}'
-```
-
-→ `created` → inform user of `path`. `exists` → keep it; never overwrite. Step 2.
-
-## 2. Fetch Cost Data
+## 1. Fetch Cost Data
 
 **STEP_DESCRIPTION**: "Fetching session cost metrics"
 
+**MODE**: `cumulative` if `$ARGUMENTS` contains "cumulative" or "cum", otherwise `incremental`.
+
 → Execute using Bash tool:
 ```bash
-node "${CLAUDE_SKILL_DIR}/scripts/cost-workflow.js" fetch-cost --config --mode {{MODE}}
+node "${CLAUDE_SKILL_DIR}/scripts/cost-workflow.js" {{MODE}}
 ```
 
 → Parse JSON output.
@@ -108,7 +68,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/cost-workflow.js" fetch-cost --config --mode {
 DELEGATE_TO: `references/display_costs.md`
 ⛔ READ FILE AND FOLLOW INSTRUCTIONS, THEN RETURN HERE
 
-## 3. Display Summary
+## 2. Display Summary
 
 **STEP_DESCRIPTION**: "Displaying cost metrics"
 

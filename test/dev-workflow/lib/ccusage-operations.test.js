@@ -1,21 +1,16 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
 
 import {
   pwdToSessionId,
-  isProjectDirName,
   validateCostMetrics,
   filterZeroUsageCosts,
-  listLocalSessions,
-  findRecommendedSession,
   getCleanupPeriodDays,
-  hasSessionData,
-  listWorktreeSessions,
-  findWorktreeSessionId
+  listClaudeWorktreeSessions
 } from '../../../plugins/dev-workflow/lib/ccusage-operations.js';
 
 describe('lib: ccusage-operations.js', () => {
@@ -59,20 +54,6 @@ describe('lib: ccusage-operations.js', () => {
     it('converts a Windows drive path with forward slashes', () => {
       const result = pwdToSessionId('C:/Users/foo');
       assert.equal(result, 'C--Users-foo');
-    });
-  });
-
-  describe('isProjectDirName', () => {
-    it('accepts Unix path-encoded dirs (leading dash)', () => {
-      assert.equal(isProjectDirName('-Users-foo'), true);
-    });
-
-    it('accepts Windows drive-letter dirs', () => {
-      assert.equal(isProjectDirName('C--Users-foo'), true);
-    });
-
-    it('rejects unrelated directory names', () => {
-      assert.equal(isProjectDirName('node_modules'), false);
     });
   });
 
@@ -190,62 +171,6 @@ describe('lib: ccusage-operations.js', () => {
     });
   });
 
-  describe('listLocalSessions', () => {
-    it('returns object with status and data properties', () => {
-      const result = listLocalSessions();
-      assert.ok('status' in result);
-      assert.ok('data' in result);
-      assert.ok(result.status === 'success' || result.status === 'error');
-      assert.ok(Array.isArray(result.data.sessions));
-    });
-
-    it('returns success with sessions array', () => {
-      const result = listLocalSessions();
-      assert.equal(result.status, 'success');
-      assert.ok(Array.isArray(result.data.sessions));
-    });
-  });
-
-  describe('findRecommendedSession', () => {
-    it('returns object with sessionId and match properties', () => {
-      const result = findRecommendedSession('/test/path');
-      assert.ok('sessionId' in result);
-      assert.ok('match' in result);
-      assert.equal(typeof result.match, 'boolean');
-      assert.ok(typeof result.sessionId === 'string' || result.sessionId === null);
-    });
-
-    it('returns match=false for non-existent project path', () => {
-      const result = findRecommendedSession('/nonexistent/path-' + Date.now());
-      assert.equal(result.match, false);
-      assert.equal(result.sessionId, null);
-    });
-  });
-
-  // loadBlockData is tested via ccusage integration (wraps a real ccusage import).
-
-  describe('listLocalSessions', () => {
-    let testEnv;
-    let origHome;
-
-    beforeEach(() => {
-      testEnv = setupTestEnv();
-      origHome = process.env.HOME;
-    });
-
-    afterEach(() => {
-      process.env.HOME = origHome;
-      teardownTestEnv(testEnv);
-    });
-
-    it('returns empty sessions when projects directory does not exist', () => {
-      process.env.HOME = testEnv.tmpDir; // no .claude/projects here
-      const result = listLocalSessions();
-      assert.equal(result.status, 'success');
-      assert.deepStrictEqual(result.data.sessions, []);
-    });
-  });
-
   describe('getCleanupPeriodDays', () => {
     let testEnv;
     let origHome;
@@ -324,17 +249,12 @@ describe('lib: ccusage-operations.js', () => {
 describe('lib/ccusage-operations.js worktree session resolution', () => {
   let projectsDir;
   let originalHome;
-
-  const makeSession = (name, { withData = true } = {}) => {
-    const dir = join(projectsDir, name);
-    mkdirSync(join(dir, 'uuid', 'subagents'), { recursive: true });
-    if (withData) {
-      writeFileSync(join(dir, 'uuid', 'subagents', 'agent-a.jsonl'), '{}\n');
-    }
-  };
+  let originalConfigDir;
 
   beforeEach(() => {
     originalHome = process.env.HOME;
+    originalConfigDir = process.env.CLAUDE_CONFIG_DIR;
+    delete process.env.CLAUDE_CONFIG_DIR;
     const tmpHome = mkdtempSync(join(tmpdir(), 'ccusage-home-'));
     process.env.HOME = tmpHome;
     projectsDir = join(tmpHome, '.claude', 'projects');
@@ -344,6 +264,7 @@ describe('lib/ccusage-operations.js worktree session resolution', () => {
   afterEach(() => {
     rmSync(process.env.HOME, { recursive: true, force: true });
     process.env.HOME = originalHome;
+    if (originalConfigDir !== undefined) process.env.CLAUDE_CONFIG_DIR = originalConfigDir;
   });
 
   describe('pwdToSessionId', () => {
@@ -353,95 +274,17 @@ describe('lib/ccusage-operations.js worktree session resolution', () => {
     });
   });
 
-  describe('hasSessionData', () => {
-    it('finds transcripts nested under subagent directories', () => {
-      makeSession('-repo--claude-worktrees-a');
-      assert.equal(hasSessionData('-repo--claude-worktrees-a'), true);
-    });
+  describe('listClaudeWorktreeSessions', () => {
+    it('lists only this repository\'s sessions under .claude/worktrees', () => {
+      ['-repo', '-repo--claude-worktrees-a', '-repo-sibling', '-other--claude-worktrees-a']
+        .forEach(name => mkdirSync(join(projectsDir, name)));
 
-    it('reports an existing but emptied project directory as having no data', () => {
-      makeSession('-repo--claude-worktrees-b', { withData: false });
-      assert.equal(hasSessionData('-repo--claude-worktrees-b'), false,
-        'a removed worktree leaves the directory behind without transcripts');
-    });
-
-    it('reports a missing project directory as having no data', () => {
-      assert.equal(hasSessionData('-nope'), false);
-    });
-  });
-
-  describe('listWorktreeSessions', () => {
-    const touch = (name, iso) => {
-      const file = join(projectsDir, name, 'uuid', 'subagents', 'agent-a.jsonl');
-      utimesSync(file, new Date(iso), new Date(iso));
-    };
-
-    it('lists only this repository\'s worktree sessions that hold transcripts, newest first', () => {
-      makeSession('-repo--claude-worktrees-a');
-      makeSession('-repo--claude-worktrees-b');
-      makeSession('-repo--claude-worktrees-empty', { withData: false });
-      makeSession('-repo');
-      makeSession('-other--claude-worktrees-a');
-      touch('-repo--claude-worktrees-a', '2026-01-01T00:00:00Z');
-      touch('-repo--claude-worktrees-b', '2026-01-02T00:00:00Z');
-
-      assert.deepEqual(listWorktreeSessions('-repo'), [
-        { sessionId: '-repo--claude-worktrees-b', lastActivity: '2026-01-02T00:00:00.000Z' },
-        { sessionId: '-repo--claude-worktrees-a', lastActivity: '2026-01-01T00:00:00.000Z' }
-      ]);
+      assert.deepEqual(listClaudeWorktreeSessions('-repo'), ['-repo--claude-worktrees-a']);
     });
 
     it('returns nothing when the projects directory is missing', () => {
       rmSync(projectsDir, { recursive: true, force: true });
-      assert.deepEqual(listWorktreeSessions('-repo'), []);
-    });
-  });
-
-  describe('findWorktreeSessionId', () => {
-    it('derives the session from a live worktree path', () => {
-      makeSession('-Users-me-proj--claude-worktrees-feat-x');
-      const result = findWorktreeSessionId('/Users/me/proj', 'feat-x', '/Users/me/proj/.claude/worktrees/feat-x');
-      assert.equal(result.sessionId, '-Users-me-proj--claude-worktrees-feat-x');
-      assert.equal(result.resolvedBy, 'worktree');
-      assert.equal(result.hasData, true);
-    });
-
-    it('recovers the session by branch name after the worktree is removed', () => {
-      makeSession('-Users-me-proj--claude-worktrees-feat-x');
-      const result = findWorktreeSessionId('/Users/me/proj', 'feat-x', null);
-      assert.equal(result.sessionId, '-Users-me-proj--claude-worktrees-feat-x');
-      assert.equal(result.resolvedBy, 'branch-name');
-    });
-
-    it('matches a worktree root convention other than .claude/worktrees', () => {
-      makeSession('-Users-me-proj--worktrees-feat-y');
-      const result = findWorktreeSessionId('/Users/me/proj', 'feat-y', null);
-      assert.equal(result.sessionId, '-Users-me-proj--worktrees-feat-y');
-    });
-
-    it('encodes a slash in the branch name', () => {
-      makeSession('-Users-me-proj--claude-worktrees-feat-z');
-      const result = findWorktreeSessionId('/Users/me/proj', 'feat/z', null);
-      assert.equal(result.sessionId, '-Users-me-proj--claude-worktrees-feat-z');
-    });
-
-    it('reports the session it found even when the transcripts are gone', () => {
-      makeSession('-Users-me-proj--claude-worktrees-feat-gone', { withData: false });
-      const result = findWorktreeSessionId('/Users/me/proj', 'feat-gone', null);
-      assert.equal(result.sessionId, '-Users-me-proj--claude-worktrees-feat-gone');
-      assert.equal(result.hasData, false);
-    });
-
-    it('returns no session when nothing matches the branch', () => {
-      const result = findWorktreeSessionId('/Users/me/proj', 'never-existed', null);
-      assert.equal(result.sessionId, null);
-      assert.equal(result.resolvedBy, 'none');
-    });
-
-    it('does not match a branch belonging to a different repository', () => {
-      makeSession('-Users-me-other--claude-worktrees-feat-x');
-      const result = findWorktreeSessionId('/Users/me/proj', 'feat-x', null);
-      assert.equal(result.sessionId, null);
+      assert.deepEqual(listClaudeWorktreeSessions('-repo'), []);
     });
   });
 });

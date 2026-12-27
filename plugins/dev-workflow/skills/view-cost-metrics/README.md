@@ -1,10 +1,10 @@
 # View Cost Metrics
 
-Display current session cost metrics without creating a commit.
+Display the repository's cost metrics without creating a commit.
 
 ## What It Does
 
-Fetches and displays the incremental cost incurred since the last git commit for the current session, broken down by model.
+Shows the cost since the last cost commit, broken down by model. This is what the next `/commit-with-costs` would record.
 
 ## Prerequisites
 
@@ -23,26 +23,11 @@ Fetches and displays the incremental cost incurred since the last git commit for
 
 Or ask Claude: "how much has this session cost?", "show me the cost", "current costs", etc.
 
-## Configuration
-
-On first run the skill saves your session ID to `.claude/settings.plugins.view-cost-metrics.json`:
-
-```json
-{
-  "sessionId": "-Users-noahlz-projects-my-project"
-}
-```
-
-**Session ID format:** Absolute paths with `/` replaced by `-`:
-- `/Users/noahlz/projects/claude-plugins` → `-Users-noahlz-projects-claude-plugins`
-
-## Incremental vs. Cumulative Tracking
+## Modes
 
 | Method | Description |
 |--------|-------------|
-| `incremental` | Cost since the last git commit. The `since` timestamp shows when that commit was made. |
-| `cumulative` | Total cost from session start. Used when no prior commit exists in the session. |
+| `incremental` (default) | Cost since the last commit with a cost trailer. The `since` timestamp is that commit's date |
+| `cumulative` | All recorded usage. Also used when no commit has a cost trailer |
 
-## Per-Commit Cost Methodology
-
-Cost computation follows the same methodology as `commit-with-costs` — see [commit-with-costs README](../commit-with-costs/README.md).
+Costs cover the whole repository, worktrees included. See [commit-with-costs](../commit-with-costs/README.md#cost-method) for how.
