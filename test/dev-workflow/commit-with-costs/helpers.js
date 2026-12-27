@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execGit, execNodeScript, getPluginScriptPath } from '../../lib/helpers.js';
-import { pwdToSessionId } from '../../../plugins/dev-workflow/lib/ccusage-operations.js';
+import { pwdToSessionId } from '../../../plugins/dev-workflow/lib/transcripts.js';
 
 const TRAILER_PREFIX = 'Claude-Cost-Metrics: ';
 
@@ -45,31 +45,85 @@ export function derivedSessionId(testEnv) {
   return pwdToSessionId(realpathSync(testEnv.tmpDir));
 }
 
+/** Units and extractors as genai-prices publishes them, reduced to what the tests use. */
+const TOKENS = { family: 'tokens' };
+const INPUT = { ...TOKENS, direction: 'input' };
+const PRICE_UNITS = {
+  input_tokens: { per: 1e6, price_key: 'input_mtok', dimensions: INPUT },
+  output_tokens: { per: 1e6, price_key: 'output_mtok', dimensions: { ...TOKENS, direction: 'output' } },
+  cache_read_tokens: { per: 1e6, price_key: 'cache_read_mtok', dimensions: { ...INPUT, token_type: 'cache_read' } },
+  cache_write_tokens: { per: 1e6, price_key: 'cache_write_mtok', dimensions: { ...INPUT, token_type: 'cache_write' } },
+  cache_write_5m_tokens: { per: 1e6, price_key: 'cache_write_5m_mtok', dimensions: { ...INPUT, token_type: 'cache_write', cache_ttl: '5m' } },
+  cache_write_1h_tokens: { per: 1e6, price_key: 'cache_write_1h_mtok', dimensions: { ...INPUT, token_type: 'cache_write', cache_ttl: '1h' } }
+};
+const USAGE_MAPPINGS = [
+  ['input_tokens', 'input_tokens'],
+  ['cache_creation_input_tokens', 'input_tokens'],
+  ['cache_read_input_tokens', 'input_tokens'],
+  ['cache_creation_input_tokens', 'cache_write_tokens'],
+  [['cache_creation', 'ephemeral_5m_input_tokens'], 'cache_write_5m_tokens'],
+  [['cache_creation', 'ephemeral_1h_input_tokens'], 'cache_write_1h_tokens'],
+  ['cache_read_input_tokens', 'cache_read_tokens'],
+  ['output_tokens', 'output_tokens']
+].map(([path, dest]) => ({ path, dest, required: false }));
+
+/** A `claude-test` model at $1 per million input tokens and $10 per million output tokens. */
+export const TEST_MODEL = {
+  id: 'claude-test',
+  match: { equals: 'claude-test' },
+  prices: { input_mtok: 1, output_mtok: 10, cache_write_mtok: 2, cache_write_1h_mtok: 3, cache_read_mtok: 0.1 }
+};
+
+/** Price data in the published format, with Anthropic as its only provider. */
+export function priceData(models = [TEST_MODEL]) {
+  const extractors = [{ api_flavor: 'default', root: 'usage', model_path: 'model', mappings: USAGE_MAPPINGS }];
+  return {
+    units: PRICE_UNITS,
+    providers: [{ id: 'anthropic', name: 'Anthropic', api_pattern: 'https://api\\.anthropic\\.com', extractors, models }]
+  };
+}
+
+export function priceCachePath(cacheHome) {
+  return join(cacheHome, 'dev-workflow', 'claude-prices.json');
+}
+
+/** Write a price cache under `cacheHome`. A fresh one keeps the scripts off the network. */
+export function writePriceCache(cacheHome, { fetchedAt = Date.now(), data = priceData() } = {}) {
+  mkdirSync(join(cacheHome, 'dev-workflow'), { recursive: true });
+  writeFileSync(priceCachePath(cacheHome), JSON.stringify({ fetchedAt, data }));
+}
+
 /**
  * Write a transcript for a session under the test's own Claude directory.
- * `costUSD` on each entry keeps ccusage from fetching prices over the network.
  * @param {Object} testEnv
  * @param {string} sessionId
- * @param {Array<{timestamp: string, model?: string, cost?: number, input?: number, output?: number}>} entries
+ * @param {Array<{timestamp: string, model?: string, input?: number, output?: number, usage?: object}>} entries
+ *   `usage` holds further usage fields. By default an entry costs $0.50.
  */
 export function writeTranscript(testEnv, sessionId, entries) {
   const dir = join(testEnv.tmpDir, '.claude', 'projects', sessionId);
   mkdirSync(dir, { recursive: true });
-  const lines = entries.map(({ timestamp, model = 'test-model', cost = 0.5, input = 10, output = 20 }, i) => JSON.stringify({
+  const lines = entries.map(({ timestamp, model = 'claude-test', input = 500_000, output = 0, usage = {} }, i) => JSON.stringify({
     timestamp,
     requestId: `req-${i}`,
-    costUSD: cost,
-    message: { id: `msg-${i}`, model, usage: { input_tokens: input, output_tokens: output } }
+    message: { id: `msg-${i}`, model, usage: { input_tokens: input, output_tokens: output, ...usage } }
   }));
   writeFileSync(join(dir, 'transcript.jsonl'), lines.join('\n') + '\n');
 }
 
-/** Run cost-trailer.js against the test's own Claude directory. */
-export function runCostTrailer(testEnv, { cwd = testEnv.tmpDir } = {}) {
-  return execNodeScript(getPluginScriptPath('dev-workflow', 'commit-with-costs', 'cost-trailer.js'), {
+/** Run a cost script against the test's own Claude directory and price cache, away from the real ones. */
+export function runCostScript(testEnv, skill, script, { cwd = testEnv.tmpDir, input = '' } = {}) {
+  const cacheHome = join(testEnv.tmpDir, '.cache');
+  writePriceCache(cacheHome);
+  return execNodeScript(getPluginScriptPath('dev-workflow', skill, script), {
     cwd,
-    env: { CLAUDE_CONFIG_DIR: join(testEnv.tmpDir, '.claude') }
+    input,
+    env: { CLAUDE_CONFIG_DIR: join(testEnv.tmpDir, '.claude'), XDG_CACHE_HOME: cacheHome, HOME: testEnv.tmpDir }
   });
+}
+
+export function runCostTrailer(testEnv, options) {
+  return runCostScript(testEnv, 'commit-with-costs', 'cost-trailer.js', options);
 }
 
 /** Parse a single `Claude-Cost-Metrics: {...}` line, rejecting any other output around it. */

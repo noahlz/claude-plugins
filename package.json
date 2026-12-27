@@ -25,7 +25,7 @@
       "plugins/dev-workflow/skills/commit-with-costs/scripts/cost-trailer.js"
     ],
     "ignoreDependencies": [
-      "ccusage"
+      "@pydantic/genai-prices"
     ]
   }
 }

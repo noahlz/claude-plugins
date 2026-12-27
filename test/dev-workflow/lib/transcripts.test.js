@@ -1,19 +1,18 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
 
 import {
   pwdToSessionId,
-  validateCostMetrics,
-  filterZeroUsageCosts,
   getCleanupPeriodDays,
-  listClaudeWorktreeSessions
-} from '../../../plugins/dev-workflow/lib/ccusage-operations.js';
+  listClaudeWorktreeSessions,
+  readMessages
+} from '../../../plugins/dev-workflow/lib/transcripts.js';
 
-describe('lib: ccusage-operations.js', () => {
+describe('lib: transcripts.js', () => {
   describe('pwdToSessionId', () => {
     it('converts absolute path to session ID format', () => {
       const result = pwdToSessionId('/Users/noahlz/projects/claude-plugins');
@@ -54,120 +53,6 @@ describe('lib: ccusage-operations.js', () => {
     it('converts a Windows drive path with forward slashes', () => {
       const result = pwdToSessionId('C:/Users/foo');
       assert.equal(result, 'C--Users-foo');
-    });
-  });
-
-  describe('validateCostMetrics', () => {
-    it('validates valid cost metrics array', () => {
-      const costs = [
-        { model: 'claude-opus-4.5', in: 100, out: 50, cost: 0.12 }
-      ];
-      assert.equal(validateCostMetrics(costs), true);
-    });
-
-    it('validates costs with only cost value', () => {
-      const costs = [
-        { model: 'test-model', in: 0, out: 0, cost: 0.05 }
-      ];
-      assert.equal(validateCostMetrics(costs), true);
-    });
-
-    it('validates costs with only input tokens', () => {
-      const costs = [
-        { model: 'test-model', in: 100, out: 0, cost: 0 }
-      ];
-      assert.equal(validateCostMetrics(costs), true);
-    });
-
-    it('validates costs with only output tokens', () => {
-      const costs = [
-        { model: 'test-model', in: 0, out: 50, cost: 0 }
-      ];
-      assert.equal(validateCostMetrics(costs), true);
-    });
-
-    it('rejects empty array', () => {
-      assert.equal(validateCostMetrics([]), false);
-    });
-
-    it('rejects non-array', () => {
-      assert.equal(validateCostMetrics(null), false);
-      assert.equal(validateCostMetrics(undefined), false);
-      assert.equal(validateCostMetrics({}), false);
-    });
-
-    it('rejects cost with missing model field', () => {
-      const costs = [
-        { in: 100, out: 50, cost: 0.12 }
-      ];
-      assert.equal(validateCostMetrics(costs), false);
-    });
-
-    it('rejects cost with non-numeric cost field', () => {
-      const costs = [
-        { model: 'test-model', in: 100, out: 50, cost: 'invalid' }
-      ];
-      assert.equal(validateCostMetrics(costs), false);
-    });
-
-    it('rejects cost with all zeros and no cost', () => {
-      const costs = [
-        { model: 'test-model', in: 0, out: 0, cost: 0 }
-      ];
-      assert.equal(validateCostMetrics(costs), false);
-    });
-
-    it('accepts multiple valid costs', () => {
-      const costs = [
-        { model: 'claude-opus-4.5', in: 100, out: 50, cost: 0.12 },
-        { model: 'claude-haiku-4.5', in: 200, out: 75, cost: 0.05 }
-      ];
-      assert.equal(validateCostMetrics(costs), true);
-    });
-
-    it('rejects if any element is invalid', () => {
-      const costs = [
-        { model: 'claude-opus-4.5', in: 100, out: 50, cost: 0.12 },
-        { in: 200, out: 75, cost: 0.05 }
-      ];
-      assert.equal(validateCostMetrics(costs), false);
-    });
-  });
-
-  describe('filterZeroUsageCosts', () => {
-    it('filters out entries with all zeros', () => {
-      const costs = [
-        { model: 'claude-sonnet-4', in: 100, out: 50, cost: 0.10 },
-        { model: 'claude-haiku-3.5', in: 0, out: 0, cost: 0 }
-      ];
-      const result = filterZeroUsageCosts(costs);
-      assert.equal(result.filtered.length, 1);
-      assert.equal(result.filtered[0].model, 'claude-sonnet-4');
-      assert.equal(result.removed.length, 1);
-      assert.equal(result.removed[0].model, 'claude-haiku-3.5');
-    });
-
-    it('keeps entries with any non-zero value', () => {
-      const costs = [
-        { model: 'model-1', in: 100, out: 0, cost: 0 },
-        { model: 'model-2', in: 0, out: 50, cost: 0 },
-        { model: 'model-3', in: 0, out: 0, cost: 0.05 }
-      ];
-      const result = filterZeroUsageCosts(costs);
-      assert.equal(result.filtered.length, 3);
-      assert.equal(result.removed.length, 0);
-    });
-
-    it('handles empty array', () => {
-      const result = filterZeroUsageCosts([]);
-      assert.deepStrictEqual(result.filtered, []);
-      assert.deepStrictEqual(result.removed, []);
-    });
-
-    it('handles non-array input', () => {
-      const result = filterZeroUsageCosts(null);
-      assert.deepStrictEqual(result.filtered, []);
-      assert.deepStrictEqual(result.removed, []);
     });
   });
 
@@ -246,7 +131,7 @@ describe('lib: ccusage-operations.js', () => {
   });
 });
 
-describe('lib/ccusage-operations.js worktree session resolution', () => {
+describe('lib: transcripts.js sessions', () => {
   let projectsDir;
   let originalHome;
   let originalConfigDir;
@@ -255,7 +140,7 @@ describe('lib/ccusage-operations.js worktree session resolution', () => {
     originalHome = process.env.HOME;
     originalConfigDir = process.env.CLAUDE_CONFIG_DIR;
     delete process.env.CLAUDE_CONFIG_DIR;
-    const tmpHome = mkdtempSync(join(tmpdir(), 'ccusage-home-'));
+    const tmpHome = mkdtempSync(join(tmpdir(), 'transcripts-home-'));
     process.env.HOME = tmpHome;
     projectsDir = join(tmpHome, '.claude', 'projects');
     mkdirSync(projectsDir, { recursive: true });
@@ -285,6 +170,71 @@ describe('lib/ccusage-operations.js worktree session resolution', () => {
     it('returns nothing when the projects directory is missing', () => {
       rmSync(projectsDir, { recursive: true, force: true });
       assert.deepEqual(listClaudeWorktreeSessions('-repo'), []);
+    });
+  });
+
+  describe('readMessages', () => {
+    const EARLY = '2026-03-05T10:00:00Z';
+    const LATE = '2026-03-05T11:00:00Z';
+
+    const line = ({ id = 'msg-1', requestId = 'req-1', model = 'claude-test', timestamp = EARLY, out = 5 } = {}) =>
+      JSON.stringify({ timestamp, requestId, message: { id, model, usage: { input_tokens: 1, output_tokens: out } } });
+
+    /** Write a transcript at `file`, relative to the projects directory. */
+    const write = (file, ...lines) => {
+      mkdirSync(dirname(join(projectsDir, file)), { recursive: true });
+      writeFileSync(join(projectsDir, file), lines.join('\n') + '\n');
+    };
+    const outputs = (...sessionIds) => readMessages(sessionIds).map(({ usage }) => usage.output_tokens);
+
+    const PARTIAL = line({ out: 2, timestamp: LATE });
+    const FINAL = line({ out: 90, timestamp: EARLY });
+    const layouts = {
+      'on several lines': (first, second) => write('-a/1.jsonl', first, second),
+      'in several files': (first, second) => { write('-a/1.jsonl', first); write('-a/2.jsonl', second); },
+      'in several sessions': (first, second) => { write('-a/1.jsonl', first); write('-b/1.jsonl', second); }
+    };
+    for (const [name, lay] of Object.entries(layouts)) {
+      for (const [order, lines] of Object.entries({ 'final count last': [PARTIAL, FINAL], 'final count first': [FINAL, PARTIAL] })) {
+        it(`counts a message ${name} once, with its highest output count and earliest time (${order})`, () => {
+          lay(...lines);
+          assert.deepEqual(readMessages(['-a', '-b']), [
+            { model: 'claude-test', timestamp: Date.parse(EARLY), usage: { input_tokens: 1, output_tokens: 90 } }
+          ]);
+        });
+      }
+    }
+
+    it('keeps the earliest time when the highest output count comes later', () => {
+      write('-a/1.jsonl', line({ out: 2, timestamp: EARLY }), line({ out: 90, timestamp: LATE }));
+      const [{ timestamp, usage }] = readMessages(['-a']);
+      assert.deepEqual([timestamp, usage.output_tokens], [Date.parse(EARLY), 90]);
+    });
+
+    it('counts messages with different request IDs separately', () => {
+      write('-a/1.jsonl', line({ requestId: 'req-1' }), line({ requestId: 'req-2' }));
+      assert.deepEqual(outputs('-a'), [5, 5]);
+    });
+
+    it('includes subagent transcripts', () => {
+      write('-a/uuid/subagents/agent-1.jsonl', line());
+      assert.deepEqual(outputs('-a'), [5]);
+    });
+
+    it('reads only the given sessions', () => {
+      write('-a/1.jsonl', line());
+      write('-ab/1.jsonl', line({ id: 'msg-2', out: 7 }));
+      assert.deepEqual(outputs('-a', '-missing'), [5]);
+    });
+
+    it('skips broken lines, lines without message usage and synthetic messages', () => {
+      write('-a/1.jsonl',
+        '{"message":{"usage":',
+        'null "usage"',
+        JSON.stringify({ timestamp: EARLY, toolUseResult: { usage: { input_tokens: 1, output_tokens: 1 } } }),
+        line({ id: 'msg-2', model: '<synthetic>' }),
+        line());
+      assert.deepEqual(outputs('-a'), [5]);
     });
   });
 });

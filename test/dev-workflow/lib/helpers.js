@@ -8,6 +8,10 @@ export {
 // Re-export git integration helpers from commit-with-costs
 export {
   addWorktree,
+  priceCachePath,
+  priceData,
   setupGitRepo,
-  stageFile
+  stageFile,
+  TEST_MODEL,
+  writePriceCache
 } from '../commit-with-costs/helpers.js';

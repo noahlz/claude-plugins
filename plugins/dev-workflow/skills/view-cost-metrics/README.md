@@ -1,33 +1,27 @@
 # View Cost Metrics
 
-Display the repository's cost metrics without creating a commit.
-
-## What It Does
-
-Shows the cost since the last cost commit, broken down by model. This is what the next `/commit-with-costs` would record.
-
-## Prerequisites
-
-- `node` version 22+
-
-## Dependencies
-
-- **ccusage** - Claude Code usage library ([ryoppippi/ccusage](https://github.com/ryoppippi/ccusage))
-  - Installed automatically by the plugin via `package.json`
+Show what the repository has cost, without creating a commit.
 
 ## Usage
 
 ```bash
 /view-cost-metrics
+/view-cost-metrics ext
 ```
 
 Or ask Claude: "how much has this session cost?", "show me the cost", "current costs", etc.
 
-## Modes
+## Report
 
-| Method | Description |
-|--------|-------------|
-| `incremental` (default) | Cost since the last commit with a cost trailer. The `since` timestamp is that commit's date |
-| `cumulative` | All recorded usage. Also used when no commit has a cost trailer |
+Cost and token counts by model. `ext` (or `extended`, `full`) adds a second table:
 
-Costs cover the whole repository, worktrees included. See [commit-with-costs](../commit-with-costs/README.md#cost-method) for how.
+| Table | Covers |
+|-------|--------|
+| Since the last cost commit | What the next `/commit-with-costs` would record |
+| All recorded usage (`ext`) | Every transcript Claude Code still has, 30 days by default. Also shown when there is no cost commit yet |
+
+Costs cover the whole repository, worktrees included. See [commit-with-costs](../commit-with-costs/README.md#cost-method) for how they are calculated.
+
+## Requirements
+
+Node.js 22+. The plugin installs [genai-prices](https://github.com/pydantic/genai-prices), which calculates the costs.

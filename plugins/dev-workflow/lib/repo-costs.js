@@ -6,15 +6,10 @@
 // plus every worktree) and one starting point (the latest cost commit on any ref).
 
 import path from 'path';
-import {
-  filterZeroUsageCosts,
-  listClaudeWorktreeSessions,
-  loadBlockData,
-  pwdToSessionId,
-  validateCostMetrics
-} from './ccusage-operations.js';
 import { computeCosts } from './cost-computation.js';
 import { getLastCostCommitDate, getRepoRoot, isLinkedWorktree, listWorktreePaths } from './git-operations.js';
+import { loadPrices } from './pricing.js';
+import { listClaudeWorktreeSessions, pwdToSessionId, readMessages } from './transcripts.js';
 
 /**
  * Session IDs that hold a repository's usage.
@@ -43,29 +38,38 @@ export function resolveRepoSessions({ cwd = process.cwd() } = {}) {
 }
 
 /**
- * Compute what the repository cost since its last cost commit.
- * @param {object} options - { cwd, cumulative, deps }; cumulative ignores the last cost commit
- * @returns {Promise<{ sessionId: string, method: 'inc'|'cum', since: string|null, costs: Array }>}
- * @throws {Error} when costs can't be computed or there is no usage to report
+ * Compute what the repository cost, in total and since its last cost commit.
+ * @param {object} options - { cwd, deps }
+ * @returns {Promise<{ sessionId: string, since: string|null, incremental: Array|null, cumulative: Array }>}
+ *   Rows from computeCosts. `since` and `incremental` are null when there is no cost commit.
+ *   `incremental` is empty when there is no usage since then.
+ * @throws {Error} when costs can't be computed or there is no usage at all
  */
-export async function computeRepoCosts({ cwd = process.cwd(), cumulative = false, deps = {} } = {}) {
-  const ops = { getLastCostCommitDate, loadBlockData, ...deps };
+export async function computeRepoCosts({ cwd = process.cwd(), deps = {} } = {}) {
+  const ops = { getLastCostCommitDate, readMessages, loadPrices, ...deps };
   const { sessionId, sessionIds } = resolveRepoSessions({ cwd });
 
-  const since = cumulative ? null : ops.getLastCostCommitDate(sessionId, { cwd });
-  const { filtered: costs } = filterZeroUsageCosts(await computeCosts(sessionIds, since, ops.loadBlockData));
+  const since = ops.getLastCostCommitDate(sessionId, { cwd });
+  const messages = ops.readMessages(sessionIds);
+  if (messages.length > 0) await ops.loadPrices(messages.map(({ model }) => model));
 
-  if (!validateCostMetrics(costs)) {
-    throw new Error(`No valid usage found for ${sessionId}${since ? ` since ${since}` : ''}`);
-  }
-  return { sessionId, method: since ? 'inc' : 'cum', since, costs };
+  const cumulative = computeCosts(messages, null);
+  if (cumulative.length === 0) throw new Error(`No valid usage found for ${sessionId}`);
+
+  return { sessionId, since, incremental: since ? computeCosts(messages, since) : null, cumulative };
 }
 
 /**
  * Format the cost trailer line, without a trailing newline.
- * `since` is omitted when absent, as it does not apply in cumulative mode.
+ * Covers usage since the last cost commit, or all usage (method `cum`, no `since`) when there is none.
+ * @param {object} repoCosts - From computeRepoCosts
  * @returns {string}
+ * @throws {Error} when there is no usage since the last cost commit
  */
-export function formatCostTrailer({ method, costs, since, sessionId }) {
-  return `Claude-Cost-Metrics: ${JSON.stringify({ method, cost: costs, ...(since ? { since } : {}), sessionId })}`;
+export function formatCostTrailer({ sessionId, since, incremental, cumulative }) {
+  if (!since) return trailerLine({ method: 'cum', cost: cumulative, sessionId });
+  if (incremental.length === 0) throw new Error(`No valid usage found for ${sessionId} since ${since}`);
+  return trailerLine({ method: 'inc', cost: incremental, since, sessionId });
 }
+
+const trailerLine = (trailer) => `Claude-Cost-Metrics: ${JSON.stringify(trailer)}`;

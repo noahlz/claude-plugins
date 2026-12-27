@@ -3,12 +3,10 @@ import { strict as assert } from 'node:assert';
 import { appendFileSync, copyFileSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { setupTestEnv, teardownTestEnv, setupGitRepo } from './helpers.js';
+import { setupTestEnv, teardownTestEnv, setupGitRepo, writePriceCache } from './helpers.js';
 import { parseTrailer } from '../commit-with-costs/helpers.js';
-import { pwdToSessionId } from '../../../plugins/dev-workflow/lib/ccusage-operations.js';
+import { pwdToSessionId } from '../../../plugins/dev-workflow/lib/transcripts.js';
 import { computeRepoCosts, formatCostTrailer, resolveRepoSessions } from '../../../plugins/dev-workflow/lib/repo-costs.js';
-
-const EMPTY_LOADER = async () => [];
 
 /**
  * A repository plus Claude's transcripts for it, on a simulated clock.
@@ -46,8 +44,7 @@ class Workspace {
     appendFileSync(this.transcript(dir, conversation), JSON.stringify({
       timestamp: new Date(this.now).toISOString(),
       requestId: `req-${this.count}`,
-      costUSD: 0.01, // keeps ccusage from fetching prices
-      message: { id: `msg-${this.count}`, model: 'm', usage: { input_tokens: tokens, output_tokens: 0 } }
+      message: { id: `msg-${this.count}`, model: 'claude-test', usage: { input_tokens: tokens, output_tokens: 0 } }
     }) + '\n');
   }
 
@@ -104,9 +101,10 @@ describe('lib: repo-costs.js', () => {
   beforeEach(() => {
     testEnv = setupTestEnv();
     setupGitRepo(testEnv);
-    savedEnv = { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, LOG_LEVEL: process.env.LOG_LEVEL };
+    savedEnv = { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, XDG_CACHE_HOME: process.env.XDG_CACHE_HOME };
     process.env.CLAUDE_CONFIG_DIR = join(testEnv.tmpDir, '.claude');
-    process.env.LOG_LEVEL = '0';
+    process.env.XDG_CACHE_HOME = join(testEnv.tmpDir, '.cache');
+    writePriceCache(process.env.XDG_CACHE_HOME);
     ws = new Workspace(testEnv);
   });
 
@@ -243,45 +241,71 @@ describe('lib: repo-costs.js', () => {
   });
 
   describe('computeRepoCosts', () => {
-    it('ignores the last cost commit in cumulative mode', async () => {
+    const inputs = (rows) => rows.map(row => row.in);
+
+    it('returns usage since the last cost commit and in total', async () => {
       ws.use(100);
       await ws.costCommit();
       ws.use(20);
 
-      const { method, since, costs } = await computeRepoCosts({ cwd: ws.repo, cumulative: true });
+      const { incremental, cumulative } = await computeRepoCosts({ cwd: ws.repo });
 
-      assert.deepEqual([method, since, costs[0].in], ['cum', null, 120]);
+      assert.deepEqual([inputs(incremental), inputs(cumulative)], [[20], [120]]);
     });
 
-    it('rejects when there is no usage since the last cost commit', async () => {
-      const deps = { getLastCostCommitDate: () => '2026-03-05T10:00:00Z', loadBlockData: EMPTY_LOADER };
-      await assert.rejects(computeRepoCosts({ cwd: ws.repo, deps }), /No valid usage found for -\S+ since 2026-03-05/);
+    it('has no incremental window without a cost commit', async () => {
+      ws.use(100);
+
+      const { since, incremental, cumulative } = await computeRepoCosts({ cwd: ws.repo });
+
+      assert.deepEqual([since, incremental, inputs(cumulative)], [null, null, [100]]);
     });
 
-    it('rejects when usage can\'t be loaded', async () => {
-      const loadBlockData = async () => { throw new Error('ccusage exploded'); };
-      await assert.rejects(computeRepoCosts({ cwd: ws.repo, deps: { loadBlockData } }), /ccusage exploded/);
+    it('returns an empty incremental window when there is no usage since the last cost commit', async () => {
+      ws.use(100);
+      await ws.costCommit();
+
+      assert.deepEqual((await computeRepoCosts({ cwd: ws.repo })).incremental, []);
+    });
+
+    const failing = (message) => () => { throw new Error(message); };
+
+    it('rejects when there is no usage at all', async () => {
+      await assert.rejects(computeRepoCosts({ cwd: ws.repo }), /No valid usage found for -/);
+    });
+
+    it('rejects when prices can\'t be loaded', async () => {
+      ws.use(100);
+      const deps = { loadPrices: async () => failing('no prices')() };
+      await assert.rejects(computeRepoCosts({ cwd: ws.repo, deps }), /no prices/);
     });
 
     it('rejects instead of falling back to cumulative when the last cost commit can\'t be read', async () => {
-      const getLastCostCommitDate = () => { throw new Error('git log failed'); };
-      await assert.rejects(computeRepoCosts({ cwd: ws.repo, deps: { getLastCostCommitDate } }), /git log failed/);
+      const deps = { getLastCostCommitDate: failing('git log failed') };
+      await assert.rejects(computeRepoCosts({ cwd: ws.repo, deps }), /git log failed/);
     });
   });
 
   describe('formatCostTrailer', () => {
-    const costs = [{ model: 'm', cost: 1.5, in: 10, out: 20, cacheWrites: '2k', cacheReads: 0 }];
+    const row = (cost) => ({ model: 'm', cost, in: 10, out: 20, cacheWrites: '2k', cacheReads: 0 });
+    const since = '2026-03-05T10:00:00Z';
+    const cumulative = [row(9)];
 
-    it('writes keys in the established order', () => {
-      const trailer = parseTrailer(formatCostTrailer({ sessionId: '-p', since: '2026-03-05T10:00:00Z', costs, method: 'inc' }));
+    it('records usage since the last cost commit, with keys in the established order', () => {
+      const incremental = [row(1.5)];
+      const trailer = parseTrailer(formatCostTrailer({ sessionId: '-p', since, incremental, cumulative }));
 
-      assert.deepEqual(trailer, { method: 'inc', cost: costs, since: '2026-03-05T10:00:00Z', sessionId: '-p' });
+      assert.deepEqual(trailer, { method: 'inc', cost: incremental, since, sessionId: '-p' });
       assert.deepEqual(Object.keys(trailer), ['method', 'cost', 'since', 'sessionId']);
     });
 
-    it('omits since when there is none', () => {
-      const trailer = parseTrailer(formatCostTrailer({ method: 'cum', costs, since: null, sessionId: '-p' }));
-      assert.deepEqual(trailer, { method: 'cum', cost: costs, sessionId: '-p' });
+    it('records all usage, without since, when there is no cost commit', () => {
+      const trailer = parseTrailer(formatCostTrailer({ sessionId: '-p', since: null, incremental: null, cumulative }));
+      assert.deepEqual(trailer, { method: 'cum', cost: cumulative, sessionId: '-p' });
+    });
+
+    it('throws when there is no usage since the last cost commit', () => {
+      assert.throws(() => formatCostTrailer({ sessionId: '-p', since, incremental: [], cumulative }), /No valid usage found for -p since 2026/);
     });
   });
 });
