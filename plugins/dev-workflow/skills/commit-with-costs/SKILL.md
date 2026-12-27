@@ -27,12 +27,28 @@ Treat any other answer as revision instructions: redraft, then ask again.
 Once approved, add the repository's cost since the last cost commit to the `git commit` call:
 
 ```bash
-COST=$(node "${CLAUDE_SKILL_DIR}/scripts/cost-trailer.js") && git commit ... --trailer "$COST"
+COST=$(node "${CLAUDE_SKILL_DIR}/scripts/cost-trailer.js") && git commit ... --trailer "$COST" &&
+  git log -1 --format='%h%n%(trailers:key=Claude-Cost-Metrics)'
 ```
 
 If the script fails, show its error and don't commit without the trailer unless the user agrees.
 
 The script counts the main checkout and all its worktrees, so it gives the same result from any of them.
+
+After the commit, show this summary in full, even if your output style is terse. Fill it from the `git log` output:
+
+```
+✅ Commit created with project cost metrics in footer
+   SHA: {sha}
+
+📊 Project cost metrics:
+   Project: {sessionId}
+   Cost since the last cost commit ({since}):
+      • {model}: ${cost} = {in} in + {cacheWrites} cacheWrites + {cacheReads} cacheReads + {out} out
+```
+
+List every model. Leave out cache counts that are 0. If `method` is `cum`, write `Cost of all recorded usage:` instead
+of the "since" line.
 
 ## Merging
 
