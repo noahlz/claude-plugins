@@ -58,7 +58,9 @@ When asked to merge with costs, repeat these steps for each branch. If no branch
 1. Run `git merge --no-ff --no-commit <branch>` in the checkout of the branch being merged into. Stop if there is
    nothing to merge.
 2. Resolve any conflicts. Show the user each resolution before staging it.
-3. Commit as above, with the message `Merge <branch>`.
+3. Before committing, run any checks the project's instructions require on the merged tree. If one fails, leave the
+   merge staged and tell the user.
+4. Commit as above, with the message `Merge <branch>`.
 
 If the commit fails, leave the merge staged so that resolved conflicts survive, and tell the user it is still in
 progress.
