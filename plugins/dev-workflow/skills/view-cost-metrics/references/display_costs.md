@@ -11,7 +11,7 @@
   - `data.since` → COST_SINCE (ISO date string or null)
   - `data.cleanup_period_days` → CLEANUP_PERIOD_DAYS
 
-→ If DISPLAY_STATUS = "invalid_costs" or "not_found" or "error":
+→ If DISPLAY_STATUS = "error":
   - `message` → ERROR_MESSAGE
   - Display ERROR_MESSAGE to user and exit
 
@@ -29,7 +29,7 @@ Display costs in this format:
 📊 Project cost metrics:
    Project: {SESSION_ID}
    (if COST_METHOD = "inc"):
-      Cost since previous commit (since {COST_SINCE}):
+      Cost since the last cost commit (since {COST_SINCE}):
    (if COST_METHOD = "cum"):
       Cost total, last {CLEANUP_PERIOD_DAYS} days:
    Total: ${sum of all cost values}

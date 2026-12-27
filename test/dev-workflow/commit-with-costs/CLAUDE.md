@@ -4,7 +4,7 @@ Helpers in [`./helpers.js`](./helpers.js). Integration tests use `setupGitRepo(t
 
 ## Claude-Cost-Metrics Trailer Formats
 
-The `Claude-Cost-Metrics` git trailer stores per-commit cost data as a JSON value. Two supported formats exist; older formats without a `method` field also exist in git history but should be discarded when parsing.
+The `Claude-Cost-Metrics` git trailer stores per-commit cost data as a JSON value. `sessionId` is the main checkout's, also for commits made in a worktree. Commits from before the skills pooled worktrees may name a worktree's session instead, or use the method `merge`. Two supported formats exist; older formats without a `method` field also exist in git history but should be discarded when parsing.
 
 ### Format A: Method "incremental" (long form)
 

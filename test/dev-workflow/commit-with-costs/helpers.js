@@ -33,6 +33,13 @@ export function stageFile(testEnv, filename, content = 'test content') {
   execGit(['add', filename], { cwd: testEnv.tmpDir });
 }
 
+/** Add a linked worktree on a new branch and return its path. */
+export function addWorktree(testEnv, branch) {
+  const path = join(testEnv.tmpDir, '.claude', 'worktrees', branch);
+  execGit(['worktree', 'add', '-b', branch, path], { cwd: testEnv.tmpDir });
+  return path;
+}
+
 /** Session ID Claude Code would give the test repo. git reports the symlink-free path. */
 export function derivedSessionId(testEnv) {
   return pwdToSessionId(realpathSync(testEnv.tmpDir));

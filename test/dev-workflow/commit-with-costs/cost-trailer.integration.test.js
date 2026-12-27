@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { setupTestEnv, teardownTestEnv, execGit } from '../../lib/helpers.js';
 import { derivedSessionId, parseTrailer, runCostTrailer, setupGitRepo, stageFile, writeTranscript } from './helpers.js';
@@ -9,12 +9,10 @@ const PAST = '2026-01-01T00:00:00.000Z';
 
 describe('commit-with-costs: cost-trailer.js integration tests', () => {
   let testEnv;
-  let configPath;
 
   beforeEach(() => {
     testEnv = setupTestEnv();
     setupGitRepo(testEnv);
-    configPath = join(testEnv.tmpDir, '.claude', 'settings.plugins.commit-with-costs.json');
   });
 
   afterEach(() => {
@@ -28,7 +26,7 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     assert.match(result.stderr, reason);
   }
 
-  it('derives the session ID from the project root and writes no config', () => {
+  it('derives the session ID from the repository root', () => {
     writeTranscript(testEnv, derivedSessionId(testEnv), [{ timestamp: PAST }]);
     const subdir = join(testEnv.tmpDir, 'sub');
     mkdirSync(subdir);
@@ -36,14 +34,6 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     const result = runCostTrailer(testEnv, { cwd: subdir });
 
     assert.equal(parseTrailer(result.stdout).sessionId, derivedSessionId(testEnv));
-    assert.equal(existsSync(configPath), false);
-  });
-
-  it('prefers the session ID from an existing config', () => {
-    writeFileSync(configPath, JSON.stringify({ sessionId: '-configured' }));
-    writeTranscript(testEnv, '-configured', [{ timestamp: PAST }]);
-
-    assert.equal(parseTrailer(runCostTrailer(testEnv).stdout).sessionId, '-configured');
   });
 
   it('leaves out models with zero usage', () => {
@@ -61,12 +51,6 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     writeTranscript(testEnv, '-another-session', [{ timestamp: PAST }]);
 
     assertFails(runCostTrailer(testEnv), /No valid usage found/);
-  });
-
-  it('fails when the config has no sessionId', () => {
-    writeFileSync(configPath, '{}');
-
-    assertFails(runCostTrailer(testEnv), /missing sessionId/);
   });
 
   it('anchors the next run to a commit made with git commit --trailer', () => {

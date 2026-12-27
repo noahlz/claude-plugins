@@ -1,33 +1,24 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { writeFileSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   setupTestEnv,
   teardownTestEnv,
   setupGitRepo,
   stageFile,
+  addWorktree,
   execGit
 } from './helpers.js';
 import {
   execGit as prodExecGit,
-  commit,
-  getHeadSha,
   getLastCostCommitDate,
   getRepoRoot,
-  listWorktrees,
-  listUnmergedBranches,
-  countCommitsAhead,
-  mergeNoCommit,
-  mergeAbort,
-  isMergeInProgress,
-  listConflictedPaths,
-  isLinkedWorktree,
-  getMainWorktreePath,
-  getConfigValue,
-  stagePaths,
-  isMarkerFree
+  listWorktreePaths,
+  isLinkedWorktree
 } from '../../../plugins/dev-workflow/lib/git-operations.js';
+
+const commit = (message, { cwd }) => execGit(['commit', '-m', message], { cwd });
 
 /**
  * git-operations integration tests
@@ -77,82 +68,6 @@ describe('lib/git-operations: integration tests', () => {
       const resultWithCwd = prodExecGit(['ls-files'], { cwd: testEnv.tmpDir });
       assert.equal(resultWithCwd.exitCode, 0, 'Should succeed with specified cwd');
       assert.ok(resultWithCwd.stdout.includes('initial.txt'), 'Should list files from cwd');
-    });
-  });
-
-  describe("commit", () => {
-    it('creates commit with message', () => {
-      stageFile(testEnv, 'test.txt');
-
-      const result = commit('Add test file', { cwd: testEnv.tmpDir });
-
-      assert.equal(result.exitCode, 0, 'Should succeed with valid staged changes');
-
-      const logResult = execGit(['log', '-1', '--format=%B'], { cwd: testEnv.tmpDir });
-      assert.ok(logResult.stdout.includes('Add test file'), 'Commit message should be present');
-    });
-
-    it('handles multi-line messages with body', () => {
-      stageFile(testEnv, 'feature.txt', 'feature');
-
-      const multilineMessage = 'Add new feature\n\n- Implemented core functionality\n- Added unit tests\n- Updated documentation';
-      const result = commit(multilineMessage, { cwd: testEnv.tmpDir });
-
-      assert.equal(result.exitCode, 0, 'Should succeed with multi-line message');
-
-      const logResult = execGit(['log', '-1', '--format=%B'], { cwd: testEnv.tmpDir });
-      assert.ok(logResult.stdout.includes('Add new feature'), 'Should contain subject');
-      assert.ok(logResult.stdout.includes('- Implemented core functionality'), 'Should contain first bullet');
-      assert.ok(logResult.stdout.includes('- Added unit tests'), 'Should contain second bullet');
-      assert.ok(logResult.stdout.includes('- Updated documentation'), 'Should contain third bullet');
-    });
-
-    it('fails when nothing is staged', () => {
-      const result = commit('Empty commit', { cwd: testEnv.tmpDir });
-
-      assert.notEqual(result.exitCode, 0, 'Should fail when nothing is staged');
-    });
-
-    it('respects cwd option', () => {
-      const dir2 = join(testEnv.tmpDir, 'dir2');
-      mkdirSync(dir2, { recursive: true });
-
-      execGit(['init'], { cwd: dir2 });
-      execGit(['config', 'user.email', 'test@example.com'], { cwd: dir2 });
-      execGit(['config', 'user.name', 'Test User'], { cwd: dir2 });
-      writeFileSync(join(dir2, 'initial.txt'), 'initial');
-      execGit(['add', 'initial.txt'], { cwd: dir2 });
-      execGit(['commit', '-m', 'initial'], { cwd: dir2 });
-
-      writeFileSync(join(dir2, 'test.txt'), 'test');
-      execGit(['add', 'test.txt'], { cwd: dir2 });
-
-      const result = commit('Test commit in dir2', { cwd: dir2 });
-      assert.equal(result.exitCode, 0, 'Should succeed in specified cwd');
-
-      const logDir1 = execGit(['log', '--oneline'], { cwd: testEnv.tmpDir });
-      const logDir2 = execGit(['log', '--oneline'], { cwd: dir2 });
-
-      assert.ok(logDir1.stdout.split('\n').length <= 2, 'Dir1 should have only initial commit');
-      assert.ok(logDir2.stdout.split('\n').length > 2, 'Dir2 should have new commit');
-    });
-  });
-
-  describe("getHeadSha", () => {
-    it('returns current commit SHA', () => {
-      const sha = getHeadSha({ cwd: testEnv.tmpDir });
-
-      assert.ok(typeof sha === 'string', 'Should return SHA as string');
-      assert.ok(sha.length > 0, 'SHA should not be empty');
-
-      const logResult = execGit(['log', '-1', '--format=%H'], { cwd: testEnv.tmpDir });
-      assert.equal(sha, logResult.stdout.trim(), 'Should match git log output');
-    });
-
-    it('returns 40-character hex string', () => {
-      const sha = getHeadSha({ cwd: testEnv.tmpDir });
-
-      assert.match(sha, /^[0-9a-f]{40}$/, 'SHA should be 40 hex characters');
     });
   });
 
@@ -262,67 +177,68 @@ describe('lib/git-operations: integration tests', () => {
       assert.equal(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }), headDate);
     });
 
-    it('keeps searching past a full page of commits that mention the session but do not anchor it', () => {
+    it('ignores commits that mention the session after another session\'s trailer', () => {
       commitFile('file1.txt', `Anchored\n\n${makeTrailer(SESSION)}`);
       const anchorDate = execGit(['log', '-1', '--format=%aI'], { cwd: testEnv.tmpDir }).stdout.trim();
 
       // Squash-style messages: another session's trailer comes first, so only that one counts
       const squashed = `${makeTrailer(OTHER_SESSION)}\n${makeTrailer(SESSION).split('\n')[1]}`;
-      for (let i = 0; i < 25; i++) {
-        commitFile(`squash${i}.txt`, `Squash ${i}\n\n${squashed}`);
-      }
+      commitFile('squash.txt', `Squash\n\n${squashed}`);
 
       assert.equal(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }), anchorDate);
     });
 
-    describe('pooled sessions and revs', () => {
-      const WORKTREE = `${SESSION}--claude-worktrees-014-x`;
-      const T1 = '2026-01-01T00:00:00Z';
-      const T2 = '2026-01-02T00:00:00Z';
-
-      const trailerLine = (fields) =>
-        `Co-Authored-By: Claude Code <noreply@anthropic.com>\nClaude-Cost-Metrics: ${JSON.stringify({ method: 'merge', cost: [], ...fields })}`;
-
-      // Pinned author dates keep anchors distinguishable within the same second
-      function commitAt(filename, message, date) {
+    describe('across refs', () => {
+      const EARLY = '2026-01-02T09:00:00Z';
+      const LATE = '2026-01-05T09:00:00Z';
+      const git = (...args) => {
+        const result = execGit(args, { cwd: testEnv.tmpDir });
+        assert.equal(result.exitCode, 0, `git ${args.join(' ')}: ${result.stderr}`);
+        return result.stdout.trim();
+      };
+      const costCommitAt = (filename, date, sessionId = SESSION) => {
         stageFile(testEnv, filename);
-        const result = execGit(['commit', '-q', `--date=${date}`, '-m', message], { cwd: testEnv.tmpDir });
-        assert.equal(result.exitCode, 0, `commit "${filename}" should succeed: ${result.stderr}`);
-      }
+        git('commit', '-q', `--date=${date}`, '-m', `${filename}\n\n${makeTrailer(sessionId)}`);
+      };
+      const anchorTime = () => Date.parse(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }));
 
-      const authorDate = (rev = 'HEAD') => execGit(['log', '-1', '--format=%aI', rev], { cwd: testEnv.tmpDir }).stdout.trim();
+      it('returns the latest author date when an older commit is on top', () => {
+        costCommitAt('late.txt', LATE);
+        costCommitAt('early.txt', EARLY);
 
-      it('anchors a session listed in another commit\'s pooled field', () => {
-        commitAt('file1.txt', `Merge\n\n${trailerLine({ pooled: [WORKTREE], sessionId: SESSION })}`, T1);
-
-        assert.equal(getLastCostCommitDate(WORKTREE, { cwd: testEnv.tmpDir }), authorDate());
+        assert.equal(anchorTime(), Date.parse(LATE));
       });
 
-      it('does not anchor the project on a worktree session whose id extends the project id', () => {
-        commitAt('file1.txt', `Project\n\n${trailerLine({ sessionId: SESSION })}`, T1);
-        const projectDate = authorDate();
-        commitAt('file2.txt', `Worktree\n\n${trailerLine({ sessionId: WORKTREE })}`, T2);
+      it('compares author dates as instants, not as text', () => {
+        costCommitAt('later.txt', '2026-01-05T09:00:00-05:00');
+        costCommitAt('earlier.txt', '2026-01-05T10:00:00+00:00');
 
-        assert.equal(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }), projectDate);
+        assert.equal(anchorTime(), Date.parse('2026-01-05T14:00:00Z'));
       });
 
-      it('still anchors on a legacy trailer that has no pooled field', () => {
-        commitAt('file1.txt', `Legacy\n\n${makeTrailer(SESSION)}`, T1);
-        const legacyDate = authorDate();
-        commitAt('file2.txt', `Other\n\n${trailerLine({ pooled: [WORKTREE], sessionId: OTHER_SESSION })}`, T2);
+      it('finds a cost commit on another local branch', () => {
+        git('switch', '-qc', 'feature');
+        costCommitAt('a.txt', LATE);
+        git('switch', '-q', 'main');
 
-        assert.equal(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }), legacyDate);
+        assert.equal(anchorTime(), Date.parse(LATE));
       });
 
-      it('finds a trailer reachable only from a branch named in revs', () => {
-        commitAt('file1.txt', 'Base', T1);
-        assert.equal(execGit(['checkout', '-q', '-b', 'feature'], { cwd: testEnv.tmpDir }).exitCode, 0);
-        commitAt('file2.txt', `Worktree work\n\n${trailerLine({ sessionId: WORKTREE })}`, T2);
-        const branchDate = authorDate();
-        assert.equal(execGit(['checkout', '-q', '-'], { cwd: testEnv.tmpDir }).exitCode, 0);
+      it('finds a cost commit that only a remote branch still has', () => {
+        git('switch', '-qc', 'feature');
+        costCommitAt('a.txt', LATE);
+        git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+        git('switch', '-q', 'main');
+        git('branch', '-D', 'feature');
 
-        assert.equal(getLastCostCommitDate(WORKTREE, { cwd: testEnv.tmpDir }), null, 'default revs only walk HEAD');
-        assert.equal(getLastCostCommitDate(WORKTREE, { cwd: testEnv.tmpDir, revs: ['HEAD', 'feature'] }), branchDate);
+        assert.equal(anchorTime(), Date.parse(LATE));
+      });
+
+      it('does not match a worktree session whose ID extends this one', () => {
+        costCommitAt('project.txt', EARLY);
+        costCommitAt('worktree.txt', LATE, `${SESSION}--claude-worktrees-x`);
+
+        assert.equal(anchorTime(), Date.parse(EARLY));
       });
     });
 
@@ -345,19 +261,9 @@ describe('lib/git-operations: integration tests', () => {
   });
 });
 
-describe('lib/git-operations: worktree and merge operations', () => {
+describe('lib/git-operations: worktrees', () => {
   let testEnv;
   let cwd;
-
-  const commitOn = (branch, filename, content) => {
-    const original = execGit(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd }).stdout.trim();
-    const exists = execGit(['rev-parse', '--verify', '--quiet', branch], { cwd }).exitCode === 0;
-    execGit(exists ? ['checkout', branch] : ['checkout', '-b', branch], { cwd });
-    writeFileSync(join(cwd, filename), content);
-    execGit(['add', filename], { cwd });
-    execGit(['commit', '-m', `add ${filename}`], { cwd });
-    execGit(['checkout', original], { cwd });
-  };
 
   beforeEach(() => {
     testEnv = setupTestEnv();
@@ -377,7 +283,7 @@ describe('lib/git-operations: worktree and merge operations', () => {
 
   describe('getRepoRoot', () => {
     it('returns the working tree root', () => {
-      assert.ok(getRepoRoot({ cwd }).endsWith(testEnv.tmpDir.split('/').pop()));
+      assert.equal(getRepoRoot({ cwd }), realpathSync(cwd));
     });
 
     it('returns null outside a repository', () => {
@@ -385,103 +291,14 @@ describe('lib/git-operations: worktree and merge operations', () => {
     });
   });
 
-  describe('listWorktrees', () => {
-    it('marks the first worktree as the main one', () => {
-      const worktrees = listWorktrees({ cwd });
-      assert.equal(worktrees.length, 1);
-      assert.equal(worktrees[0].isMain, true);
-      assert.equal(worktrees[0].branch, 'main');
+  describe('listWorktreePaths', () => {
+    it('lists the main worktree first, also from inside a linked one', () => {
+      const worktree = addWorktree(testEnv, 'feature-a');
+      assert.deepEqual(listWorktreePaths({ cwd: worktree }), [realpathSync(cwd), realpathSync(worktree)]);
     });
 
-    it('lists a linked worktree with its branch and lock state', () => {
-      commitOn('feature-a', 'a.txt', 'a');
-      const wtPath = join(cwd, '.claude', 'worktrees', 'feature-a');
-      mkdirSync(join(cwd, '.claude', 'worktrees'), { recursive: true });
-      execGit(['worktree', 'add', wtPath, 'feature-a'], { cwd });
-      execGit(['worktree', 'lock', wtPath], { cwd });
-
-      const linked = listWorktrees({ cwd }).find(w => !w.isMain);
-      assert.equal(linked.branch, 'feature-a');
-      assert.equal(linked.locked, true);
-    });
-  });
-
-  describe('listUnmergedBranches', () => {
-    it('omits branches already reachable from HEAD', () => {
-      commitOn('merged-branch', 'm.txt', 'm');
-      execGit(['merge', '--no-ff', '-m', 'merge it', 'merged-branch'], { cwd });
-      commitOn('open-branch', 'o.txt', 'o');
-
-      assert.deepEqual(listUnmergedBranches({ cwd }), ['open-branch']);
-    });
-  });
-
-  describe('countCommitsAhead', () => {
-    it('counts commits not reachable from HEAD', () => {
-      commitOn('feature-a', 'a.txt', 'a');
-      commitOn('feature-a', 'a2.txt', 'a2');
-      assert.equal(countCommitsAhead('feature-a', { cwd }), 2);
-    });
-
-    it('returns zero for an unknown branch', () => {
-      assert.equal(countCommitsAhead('does-not-exist', { cwd }), 0);
-    });
-  });
-
-  describe('mergeNoCommit', () => {
-    it('stages an octopus merge without creating a commit', () => {
-      commitOn('feature-a', 'a.txt', 'a');
-      commitOn('feature-b', 'b.txt', 'b');
-
-      const result = mergeNoCommit(['feature-a', 'feature-b'], { cwd });
-
-      assert.equal(result.exitCode, 0);
-      assert.equal(isMergeInProgress({ cwd }), true);
-      assert.equal(execGit(['log', '-1', '--format=%s'], { cwd }).stdout.trim(), 'initial commit');
-    });
-
-    it('fails and exposes conflicted paths', () => {
-      commitOn('feature-a', 'shared.txt', 'from a');
-      commitOn('feature-b', 'shared.txt', 'from b');
-
-      const result = mergeNoCommit(['feature-a', 'feature-b'], { cwd });
-
-      assert.notEqual(result.exitCode, 0);
-      mergeAbort({ cwd });
-    });
-  });
-
-  describe('mergeAbort', () => {
-    it('restores a clean working tree', () => {
-      commitOn('feature-a', 'a.txt', 'a');
-      mergeNoCommit(['feature-a'], { cwd });
-
-      mergeAbort({ cwd });
-
-      assert.equal(isMergeInProgress({ cwd }), false);
-      assert.equal(execGit(['status', '--porcelain'], { cwd }).stdout.trim(), '');
-    });
-  });
-
-  describe('listConflictedPaths', () => {
-    it('is empty when nothing conflicts', () => {
-      assert.deepEqual(listConflictedPaths({ cwd }), []);
-    });
-
-    it('names each unresolved path during a conflicted merge', () => {
-      commitOn('feature-a', 'shared.txt', 'from a');
-      execGit(['checkout', 'feature-a'], { cwd });
-      execGit(['checkout', '-b', 'feature-c'], { cwd });
-      writeFileSync(join(cwd, 'shared.txt'), 'from c');
-      execGit(['commit', '-am', 'c version'], { cwd });
-      execGit(['checkout', 'feature-a'], { cwd });
-      writeFileSync(join(cwd, 'shared.txt'), 'from a again');
-      execGit(['commit', '-am', 'a version'], { cwd });
-
-      mergeNoCommit(['feature-c'], { cwd });
-
-      assert.deepEqual(listConflictedPaths({ cwd }), ['shared.txt']);
-      mergeAbort({ cwd });
+    it('is empty outside a repository', () => {
+      assert.deepEqual(listWorktreePaths({ cwd: '/' }), []);
     });
   });
 
@@ -490,70 +307,8 @@ describe('lib/git-operations: worktree and merge operations', () => {
       assert.equal(isLinkedWorktree({ cwd }), false);
     });
 
-    it('is true inside a worktree added for a branch', () => {
-      commitOn('feature-a', 'a.txt', 'a');
-      const worktreePath = join(cwd, '.worktrees', 'feature-a');
-      execGit(['worktree', 'add', worktreePath, 'feature-a'], { cwd });
-
-      assert.equal(isLinkedWorktree({ cwd: worktreePath }), true);
+    it('is true inside a linked worktree', () => {
+      assert.equal(isLinkedWorktree({ cwd: addWorktree(testEnv, 'feature-a') }), true);
     });
   });
-
-  describe('getMainWorktreePath', () => {
-    it('names the main working tree from inside a linked one', () => {
-      commitOn('feature-a', 'a.txt', 'a');
-      const worktreePath = join(cwd, '.worktrees', 'feature-a');
-      execGit(['worktree', 'add', worktreePath, 'feature-a'], { cwd });
-
-      assert.equal(getMainWorktreePath({ cwd: worktreePath }), getRepoRoot({ cwd }));
-    });
-  });
-
-  describe('getConfigValue', () => {
-    it('returns null for a setting nothing defines', () => {
-      // A key no config level can plausibly hold: rerere.enabled may well be set globally
-      // on the machine running these tests, and reading that fallback is correct behavior.
-      assert.equal(getConfigValue('devworkflow.absentsetting', { cwd }), null);
-    });
-
-    it('reads a setting the repository does have', () => {
-      execGit(['config', 'rerere.enabled', 'true'], { cwd });
-      assert.equal(getConfigValue('rerere.enabled', { cwd }), 'true');
-    });
-  });
-
-  describe('stagePaths', () => {
-    it('stages a path whose name would otherwise read as an option', () => {
-      writeFileSync(join(cwd, '--weird.txt'), 'content');
-
-      stagePaths(['--weird.txt'], { cwd });
-
-      assert.equal(execGit(['diff', '--cached', '--name-only'], { cwd }).stdout.trim(), '--weird.txt');
-    });
-  });
-
-  describe('isMarkerFree', () => {
-    const write = (name, content) => {
-      const filePath = join(cwd, name);
-      writeFileSync(filePath, content);
-      return filePath;
-    };
-
-    it('is false for a file still holding conflict markers', () => {
-      assert.equal(isMarkerFree(write('conflicted.txt', '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> feature\n')), false);
-    });
-
-    it('is true for a resolved text file', () => {
-      assert.equal(isMarkerFree(write('resolved.txt', 'ours and theirs\n')), true);
-    });
-
-    it('is false for a file the merge deleted', () => {
-      assert.equal(isMarkerFree(join(cwd, 'never-written.txt')), false);
-    });
-
-    it('is false for a binary file, whose conflict no marker can describe', () => {
-      assert.equal(isMarkerFree(write('image.bin', Buffer.from([0x89, 0x50, 0x00, 0x4e, 0x47]))), false);
-    });
-  });
-
 });
