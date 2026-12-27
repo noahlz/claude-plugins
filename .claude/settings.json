@@ -22,18 +22,6 @@
           }
         ]
       }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "prompt",
-            "prompt": "Check $ARGUMENTS. If tool_input.file_path starts with 'dist/' or contains '/dist/', respond {\"ok\": false, \"reason\": \"dist/ is a build artifact directory - edit sources under plugins/ instead.\"}. Otherwise respond {\"ok\": true}.",
-            "continueOnBlock": true
-          }
-        ]
-      }
     ]
   }
 }
