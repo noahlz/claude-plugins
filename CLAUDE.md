@@ -8,7 +8,7 @@ A collection of Claude Code [plugins](https://code.claude.com/docs/en/plugins) f
 - Write scripts, not ad-hoc Bash commands. Keep shared scripts in `plugins/dev-workflow/lib/`.
 - Minimize external dependencies. Use pure Node.js/JavaScript. Do NOT add npm packages without user approval.
 - Do NOT preserve backwards compatibility when enhancing or refactoring.
-- Write tests for all changes and then use the `dev-workflow:run-tests` skill to verify your work. See [test/CLAUDE.md](./test/CLAUDE.md).
+- Write tests for all changes and run `npm --silent test` to verify your work. See [test/CLAUDE.md](./test/CLAUDE.md).
 
 ## ccusage
 

@@ -5,8 +5,7 @@ import { join } from 'node:path';
 import { setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
 import {
   readFileSafe,
-  readSessionConfig,
-  compilePattern
+  readSessionConfig
 } from '../../../plugins/dev-workflow/lib/file-utils.js';
 
 describe('lib: file-utils.js', () => {
@@ -99,27 +98,6 @@ describe('lib: file-utils.js', () => {
       assert.throws(
         () => readSessionConfig(configPath),
         /missing sessionId field/
-      );
-    });
-  });
-
-  describe('compilePattern', () => {
-    it('returns RegExp for valid pattern', () => {
-      const regex = compilePattern('\\d+');
-      assert.ok(regex instanceof RegExp);
-      assert.ok(regex.test('123'));
-      assert.equal(regex.flags, 'gm');
-    });
-
-    it('uses custom flags when provided', () => {
-      const regex = compilePattern('hello', 'i');
-      assert.equal(regex.flags, 'i');
-    });
-
-    it('throws "Invalid regex pattern" for invalid pattern', () => {
-      assert.throws(
-        () => compilePattern('[invalid'),
-        /Invalid regex pattern "\[invalid"/
       );
     });
   });

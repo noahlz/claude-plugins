@@ -53,7 +53,6 @@ Workflows for common development tasks.
 
 | Skill | Description | Slash Command |
 |-------|-------------|---------------|
-| [`run-tests`](./plugins/dev-workflow/skills/run-tests/SKILL.md) | Run tests, analyze failures, and propose fixes via sub-agents. | `/run-tests` |
 | [`commit-with-costs`](./plugins/dev-workflow/skills/commit-with-costs/SKILL.md) | Create git commits with Claude Code attribution and session cost metrics. | `/commit-with-costs` |
 | [`merge-with-costs`](./plugins/dev-workflow/skills/merge-with-costs/SKILL.md) | Merge sub-agent worktree branches, resolve any conflicts, and record the project session's cost in the merge commit. | `/merge-with-costs` |
 | [`preview-commit-message`](./plugins/dev-workflow/skills/preview-commit-message/SKILL.md) | Draft a commit message from staged changes without committing. | `/preview-commit-message` |
@@ -68,8 +67,6 @@ Workflows for common development tasks.
 
 | Agent | Description |
 |-------|-------------|
-| [`broken-build-analyzer`](./plugins/dev-workflow/agents/broken-build-analyzer.md) | Analyzes build/compilation failures and provides diagnosis suitable for creating a plan to fix the build. Used by `run-tests`. |
-| [`failed-test-analyzer`](./plugins/dev-workflow/agents/failed-test-analyzer.md) | Analyzes test failures and provides diagnosis suitable for creating a plan to fix the tests. Used by `run-tests`. |
 | [`react-code-reviewer`](./plugins/dev-workflow/agents/react-code-reviewer.md) | Reviews React/TypeScript code changes for quality, maintainability, and best practices. Reports findings by priority with concrete fixes. |
 | [`test-quality-reviewer`](./plugins/dev-workflow/agents/test-quality-reviewer.md) | Reviews written or modified tests for assertion quality, mock validity, and clean test structure. Reports findings by severity. |
 
@@ -145,7 +142,7 @@ Version choice: a new skill, agent, or plugin is a minor bump; fixes and refinem
 
 Scripts used by skills are tested using Node.js with the native `node:test` module.
 
-Run tests with this plugin's `dev-workflow:run-tests` skill ("eat your own dogfood") or:
+Run the tests with:
 
 ```bash
 npm test
