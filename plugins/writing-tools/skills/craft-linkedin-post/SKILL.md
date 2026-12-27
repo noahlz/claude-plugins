@@ -8,7 +8,7 @@ user-invocable: true
 
 1. Check the outline for angle, audience, and examples. Ask only for what is missing, and wait for the answer before drafting.
 2. Draft the post. Output in full.
-3. Dispatch the `linkedin-reviewer` agent to review the draft. Output the feedback. Ask direction. Do NOT revise yet.
+3. Review the draft per [Review](#review). Output the feedback. Ask direction. Do NOT revise yet.
 4. Revise passage-by-passage — original and revised side by side, pause after each; do not continue until approved:
 
 | Response | Action |
@@ -19,7 +19,26 @@ user-invocable: true
 | Direct wording | Use verbatim |
 
 5. Assemble the final post and output it in full.
-6. Optionally re-run `linkedin-reviewer` for final review. Output findings; let the user decide.
+6. Offer a final review per [Review](#review). Output findings; let the user decide.
+
+## Review
+
+Read the draft as a stranger scrolling past it, ignoring the intent behind your own wording. Be direct, not flattering. Give feedback only, no rewrites.
+
+| Dimension | Key question |
+|---|---|
+| Hook strength | Does the opening line earn the scroll-stop? |
+| Clarity | Is the core idea immediate, or does it take too long to arrive? |
+| Mobile structure | Short paragraphs, no markdown, scannable on a phone? |
+| Authenticity | Real person or AI-polished filler? Flag generic "thought leader" language. |
+| Engagement potential | Does it invite a reaction, comment, or share, or just end? |
+
+Output:
+
+1. One-paragraph gut reaction.
+2. What works, with specifics.
+3. What doesn't, with specifics and why.
+4. Top 2–3 changes to make.
 
 ## Voice
 
