@@ -1,7 +1,9 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
-import { derivedSessionId, runCostScript, setupGitRepo, writeTranscript } from '../commit-with-costs/helpers.js';
+import { execGit, setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
+import { derivedSessionId, runCostScript, runCostTrailer, setupGitRepo, writeTranscript } from '../commit-with-costs/helpers.js';
+
+const PAST = '2026-01-01T00:00:00Z';
 
 describe('view-cost-metrics: cost-workflow.js', () => {
   let testEnv;
@@ -13,29 +15,55 @@ describe('view-cost-metrics: cost-workflow.js', () => {
 
   afterEach(() => teardownTestEnv(testEnv));
 
-  const run = (...args) => {
-    const { stdout, exitCode } = runCostScript(testEnv, 'view-cost-metrics', 'cost-workflow.js', { args });
-    return { exitCode, json: JSON.parse(stdout) };
+  /** Run the script, which must exit 0 in every case, and return its report. */
+  const report = () => {
+    const { stdout, exitCode } = runCostScript(testEnv, 'view-cost-metrics', 'cost-workflow.js');
+    assert.equal(exitCode, 0);
+    return stdout;
+  };
+  const use = (...entries) => writeTranscript(testEnv, derivedSessionId(testEnv), entries);
+  const costCommit = () => {
+    const trailer = runCostTrailer(testEnv).stdout.trim();
+    execGit(['commit', '--allow-empty', '-m', 'Add change', '--trailer', trailer], { cwd: testEnv.tmpDir });
   };
 
-  it('prints the repository\'s costs without any config', () => {
-    writeTranscript(testEnv, derivedSessionId(testEnv), [{ timestamp: '2026-01-01T00:00:00Z' }]);
+  it('shows all recorded usage by model, with a total, before the first cost commit', () => {
+    use({ timestamp: PAST, usage: { cache_creation_input_tokens: 2000 } }, { timestamp: PAST, model: 'local', input: 7 });
 
-    const { json, exitCode } = run('cumulative');
+    assert.equal(report(), `Project: \`${derivedSessionId(testEnv)}\`
 
-    assert.equal(exitCode, 0);
-    assert.equal(json.data.current_cost[0].cost, 0.5);
-    assert.deepEqual({ ...json.data, current_cost: undefined }, {
-      session_id: derivedSessionId(testEnv), method: 'cum', since: null, current_cost: undefined, cleanup_period_days: 30
-    });
+**Since the last cost commit**
+
+No cost commit yet.
+
+**All recorded usage (last 30 days)**
+
+| Model | Cost | In | Out | Cache writes | Cache reads |
+|---|--:|--:|--:|--:|--:|
+| claude-test | $0.50 | 500,000 | 0 | 2k | 0 |
+| local | $0.00 | 7 | 0 | 0 | 0 |
+| **Total** | **$0.50** | | | | |
+`);
   });
 
-  it('reports an error as JSON when there is no usage', () => {
-    writeTranscript(testEnv, '-another-session', [{ timestamp: '2026-01-01T00:00:00Z' }]);
-    const { json, exitCode } = run();
+  it('shows usage since the last cost commit next to the total', () => {
+    use({ timestamp: PAST });
+    costCommit();
+    use({ timestamp: PAST }, { timestamp: new Date(Date.now() + 3_600_000).toISOString(), input: 250_000 });
 
-    assert.equal(exitCode, 1);
-    assert.equal(json.status, 'error');
-    assert.match(json.message, /No valid usage found/);
+    const [, incremental, cumulative] = report().split('\n\n**');
+
+    assert.match(incremental, /^Since the last cost commit \(\d{4}-.*\*\*Total\*\* \| \*\*\$0\.25\*\*/s);
+    assert.match(cumulative, /^All recorded usage.*\*\*Total\*\* \| \*\*\$0\.75\*\*/s);
+  });
+
+  it('says so when there is no usage since the last cost commit', () => {
+    use({ timestamp: PAST });
+    costCommit();
+    assert.match(report(), /Since the last cost commit \(.*\)\*\*\n\nNo usage\./);
+  });
+
+  it('prints an error as text when there is no usage', () => {
+    assert.match(report(), /^Could not compute costs: No valid usage found/);
   });
 });

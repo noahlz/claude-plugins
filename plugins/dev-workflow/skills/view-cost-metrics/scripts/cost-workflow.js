@@ -1,25 +1,38 @@
 #!/usr/bin/env node
 
-// Prints the repository's cost as JSON: { status, data, message }.
-// Usage: cost-workflow.js [incremental|cumulative]
-//   incremental (default): since the last cost commit, i.e. what the next one would record
-//   cumulative: all recorded usage
+// Prints the repository's costs as Markdown: since the last cost commit, and in total.
+// Always exits 0 and prints errors as text: SKILL.md injects the output, and a non-zero exit would
+// abort the whole skill.
 
-import { getCleanupPeriodDays } from '../../../lib/transcripts.js';
-import { computeRepoCosts } from '../../../lib/repo-costs.js';
-
-let result;
-try {
-  const { sessionId, since: lastCostCommit, incremental, cumulative } = await computeRepoCosts();
-  const since = process.argv[2] === 'cumulative' ? null : lastCostCommit;
-  const [method, costs] = since ? ['inc', incremental] : ['cum', cumulative];
-  result = {
-    status: 'success',
-    data: { session_id: sessionId, method, since, current_cost: costs, cleanup_period_days: getCleanupPeriodDays() },
-    message: 'Costs resolved'
-  };
-} catch (error) {
-  result = { status: 'error', data: {}, message: error.message };
-  process.exitCode = 1;
+function costTable(rows) {
+  const count = (tokens) => tokens.toLocaleString('en-US');
+  const total = rows.reduce((sum, { cost }) => sum + cost, 0);
+  return [
+    '| Model | Cost | In | Out | Cache writes | Cache reads |',
+    '|---|--:|--:|--:|--:|--:|',
+    ...rows.map(row => `| ${row.model} | $${row.cost.toFixed(2)} | ${count(row.in)} | ${count(row.out)} | ${row.cacheWrites} | ${row.cacheReads} |`),
+    `| **Total** | **$${total.toFixed(2)}** | | | | |`
+  ].join('\n');
 }
-console.log(JSON.stringify(result, null, 2));
+
+function formatReport({ sessionId, since, incremental, cumulative }, cleanupPeriodDays) {
+  const sinceLastCommit = !since
+    ? 'No cost commit yet.'
+    : incremental.length > 0 ? costTable(incremental) : 'No usage.';
+  return [
+    `Project: \`${sessionId}\``,
+    `**Since the last cost commit${since ? ` (${since})` : ''}**`,
+    sinceLastCommit,
+    `**All recorded usage (last ${cleanupPeriodDays} days)**`,
+    costTable(cumulative)
+  ].join('\n\n');
+}
+
+try {
+  // Imported here so that a missing dependency is also printed as text
+  const { computeRepoCosts } = await import('../../../lib/repo-costs.js');
+  const { getCleanupPeriodDays } = await import('../../../lib/transcripts.js');
+  console.log(formatReport(await computeRepoCosts(), getCleanupPeriodDays()));
+} catch (error) {
+  console.log(`Could not compute costs: ${error.message}`);
+}
