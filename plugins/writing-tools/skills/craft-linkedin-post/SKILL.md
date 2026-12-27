@@ -23,7 +23,7 @@ user-invocable: true
 
 ## Review
 
-Read the draft as a stranger scrolling past it, ignoring the intent behind your own wording. Be direct, not flattering. Give feedback only, no rewrites.
+Read the draft as a LinkedIn user scrolling past it, ignoring the intent behind your own wording. Be direct, not flattering. Give feedback only, no rewrites.
 
 | Dimension | Key question |
 |---|---|
