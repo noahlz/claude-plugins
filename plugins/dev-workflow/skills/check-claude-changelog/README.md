@@ -24,11 +24,11 @@ Or tell Claude: "what's new in Claude Code", "check changelog", "any Claude Code
 
 ## How It Works
 
-The Claude Code CHANGELOG.md uses undated version headers. To determine release dates, the skill queries the GitHub API for commits that touched `CHANGELOG.md`. When `since <version>` is used, only the raw changelog is fetched — versions are parsed from headers directly, skipping the commit API.
+The Claude Code CHANGELOG.md uses undated version headers. To determine release dates, the skill makes one call to the GitHub releases API, which returns the 100 most recent releases. When `since <version>` is used, only the raw changelog is fetched — versions are parsed from headers directly, skipping the releases API.
 
 ## Edge Cases
 
-- **No commits in repo**: Shows the 3 most recent Claude Code versions
-- **Very old last commit**: Caps at 10 most recent versions
+- **No commits in repo**: Shows versions from the last 30 days
+- **Very old last commit**: If it predates the 100 most recent releases, shows those and says the list is incomplete. Use `since <version>` to go back further
 - **Already up to date**: Shows "You're up to date!" message
 - **GitHub API unavailable**: Halts with network error

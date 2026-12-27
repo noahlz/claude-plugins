@@ -5,24 +5,16 @@ import { setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
 
 const SINCE_DATE = '2026-03-01T00:00:00Z';
 
-// Mock GitHub API responses as JSON strings (what curl returns)
-const COMMITS_JSON = JSON.stringify([
-  { sha: 'abc123', commit: { author: { date: '2026-03-15T10:00:00Z' } } },
-  { sha: 'def456', commit: { author: { date: '2026-03-20T12:00:00Z' } } },
+const release = (version, publishedAt) => ({ tag_name: `v${version}`, published_at: publishedAt });
+
+const OLD_RELEASE = release('2.1.80', '2026-02-15T10:00:00Z');
+
+// Mock GitHub API response as a JSON string (what curl returns)
+const RELEASES_JSON = JSON.stringify([
+  release('2.1.87', '2026-03-15T10:00:00Z'),
+  release('2.1.88', '2026-03-20T12:00:00Z'),
+  OLD_RELEASE,
 ]);
-
-const COMMIT_DETAIL_V2_1_87 = JSON.stringify({
-  files: [{ patch: '+## 2.1.87\n+Some changelog text\n context line\n' }]
-});
-
-const COMMIT_DETAIL_V2_1_88 = JSON.stringify({
-  files: [{ patch: '+## 2.1.88\n+Another changelog entry\n context line\n' }]
-});
-
-// Commit detail with no version in the patch
-const COMMIT_DETAIL_NO_VERSION = JSON.stringify({
-  files: [{ patch: ' context line\n-removed line\n' }]
-});
 
 const RAW_CHANGELOG = '# Changelog\n\n## 2.1.88\n\nAnother entry.\n\n## 2.1.87\n\nSome content here.\n';
 
@@ -61,126 +53,110 @@ describe('check-claude-changelog: fetch-changelog.js unit tests', () => {
     teardownTestEnv(testEnv);
   });
 
-  describe('success cases', () => {
-    it('fetches version history and writes changelog to temp file', () => {
+  function fetchWithReleases(releases, sinceDate = SINCE_DATE) {
+    const deps = createMockDeps({
+      'raw.githubusercontent': RAW_CHANGELOG,
+      '/releases?per_page=100': releases instanceof Error ? releases : JSON.stringify(releases),
+    }, testEnv);
+    return fetchChangelog(sinceDate, deps);
+  }
+
+  function assertVersions(result, expected) {
+    assert.equal(result.status, 'success', result.error);
+    assert.deepEqual(result.data.versions.map(v => v.version), expected);
+  }
+
+  function assertError(result, pattern) {
+    assert.equal(result.status, 'error');
+    assert.match(result.error, pattern);
+  }
+
+  describe('since date', () => {
+    it('returns versions newest-first with their release dates', () => {
+      const result = fetchWithReleases(JSON.parse(RELEASES_JSON));
+
+      assert.equal(result.status, 'success');
+      assert.deepEqual(result.data.versions, [
+        { version: '2.1.88', date: '2026-03-20T12:00:00Z', dateShort: '2026-03-20' },
+        { version: '2.1.87', date: '2026-03-15T10:00:00Z', dateShort: '2026-03-15' },
+      ]);
+    });
+
+    it('writes changelog to temp file', () => {
       const deps = createMockDeps({
         'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': COMMITS_JSON,
-        'commits/abc123': COMMIT_DETAIL_V2_1_87,
-        'commits/def456': COMMIT_DETAIL_V2_1_88,
+        '/releases?per_page=100': RELEASES_JSON,
       }, testEnv);
 
       const result = fetchChangelog(SINCE_DATE, deps);
 
-      assert.equal(result.status, 'success');
-      assert.equal(result.data.versions.length, 2);
-      // Sorted newest-first: def456 (March 20) before abc123 (March 15)
-      assert.deepEqual(result.data.versions[0], {
-        version: '2.1.88',
-        date: '2026-03-20T12:00:00Z',
-        dateShort: '2026-03-20'
-      });
-      assert.deepEqual(result.data.versions[1], {
-        version: '2.1.87',
-        date: '2026-03-15T10:00:00Z',
-        dateShort: '2026-03-15'
-      });
-      assert.ok(result.data.changelogFile.startsWith(testEnv.tmpDir),
-        `expected path under test tmpDir, got ${result.data.changelogFile}`);
-      assert.match(result.data.changelogFile, /claude-changelog-/);
+      assert.equal(result.data.changelogFile, deps.writtenFile);
+      assert.ok(deps.writtenFile.startsWith(testEnv.tmpDir),
+        `expected path under test tmpDir, got ${deps.writtenFile}`);
+      assert.match(deps.writtenFile, /claude-changelog-/);
       assert.equal(deps.writtenContent, RAW_CHANGELOG);
     });
 
-    it('returns empty versions array when all commits predate sinceDate', () => {
-      const oldCommitsJson = JSON.stringify([
-        { sha: 'aaa111', commit: { author: { date: '2026-02-01T10:00:00Z' } } },
-        { sha: 'bbb222', commit: { author: { date: '2026-02-15T10:00:00Z' } } },
-      ]);
-
-      const deps = createMockDeps({
-        'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': oldCommitsJson,
-      }, testEnv);
-
-      const result = fetchChangelog(SINCE_DATE, deps);
-
-      assert.equal(result.status, 'success');
-      assert.deepEqual(result.data.versions, []);
-      assert.ok(result.data.changelogFile.startsWith(testEnv.tmpDir));
-      assert.equal(deps.writtenContent, RAW_CHANGELOG);
+    it('returns empty versions when all releases predate sinceDate', () => {
+      assertVersions(fetchWithReleases([OLD_RELEASE]), []);
     });
 
-    it('skips commits whose detail fetch fails and returns remaining versions', () => {
-      const deps = createMockDeps({
-        'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': COMMITS_JSON,
-        'commits/abc123': new Error('API rate limit exceeded'),
-        'commits/def456': COMMIT_DETAIL_V2_1_88,
-      }, testEnv);
-
-      const result = fetchChangelog(SINCE_DATE, deps);
-
-      assert.equal(result.status, 'success');
-      assert.equal(result.data.versions.length, 1);
-      assert.equal(result.data.versions[0].version, '2.1.88');
+    it('includes a release exactly on the sinceDate boundary', () => {
+      assertVersions(fetchWithReleases([release('2.1.87', SINCE_DATE), OLD_RELEASE]), ['2.1.87']);
     });
 
-    it('includes commits exactly on the sinceDate boundary', () => {
-      const boundaryJson = JSON.stringify([
-        { sha: 'bbb222', commit: { author: { date: '2026-03-01T00:00:00Z' } } },
-      ]);
+    it('drops a release published before a sinceDate with a negative offset', () => {
+      // 20:00-05:00 is 01:00Z the next day, although it sorts first as a string
+      const result = fetchWithReleases(
+        [release('2.1.87', '2026-03-02T00:30:00Z'), OLD_RELEASE],
+        '2026-03-01T20:00:00-05:00'
+      );
 
-      const deps = createMockDeps({
-        'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': boundaryJson,
-        'commits/bbb222': COMMIT_DETAIL_V2_1_87,
-      }, testEnv);
-
-      const result = fetchChangelog(SINCE_DATE, deps);
-
-      assert.equal(result.status, 'success');
-      assert.equal(result.data.versions.length, 1);
-      assert.equal(result.data.versions[0].version, '2.1.87');
+      assertVersions(result, []);
     });
 
-    it('skips commits whose patch contains no +## version line', () => {
-      const deps = createMockDeps({
-        'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': COMMITS_JSON,
-        'commits/abc123': COMMIT_DETAIL_NO_VERSION,
-        'commits/def456': COMMIT_DETAIL_NO_VERSION,
-      }, testEnv);
+    it('keeps a release published after a sinceDate with a positive offset', () => {
+      // 08:00+09:00 is 23:00Z the previous day, although it sorts last as a string
+      const result = fetchWithReleases(
+        [release('2.1.87', '2026-03-01T23:30:00Z'), OLD_RELEASE],
+        '2026-03-02T08:00:00+09:00'
+      );
 
-      const result = fetchChangelog(SINCE_DATE, deps);
+      assertVersions(result, ['2.1.87']);
+    });
 
-      assert.equal(result.status, 'success');
-      assert.deepEqual(result.data.versions, []);
+    it('returns every release in range when there are more than 10', () => {
+      const inRange = Array.from({ length: 25 }, (_, i) =>
+        release(`2.1.${125 - i}`, new Date(Date.UTC(2026, 2, 28 - i)).toISOString()));
+
+      const result = fetchWithReleases([...inRange, OLD_RELEASE]);
+
+      assertVersions(result, inRange.map(r => r.tag_name.slice(1)));
+    });
+
+    it('reports a complete list when a release predates sinceDate', () => {
+      assert.equal(fetchWithReleases(JSON.parse(RELEASES_JSON)).data.incomplete, false);
+    });
+
+    it('reports an incomplete list when the oldest release is newer than sinceDate', () => {
+      const result = fetchWithReleases([release('2.1.87', '2026-03-15T10:00:00Z')]);
+
+      assertVersions(result, ['2.1.87']);
+      assert.equal(result.data.incomplete, true);
     });
   });
 
   describe('error cases', () => {
-    it('returns error when commits API fetch fails', () => {
-      const deps = createMockDeps({
-        'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': new Error('curl: (6) Could not resolve host'),
-      }, testEnv);
-
-      const result = fetchChangelog(SINCE_DATE, deps);
-
-      assert.equal(result.status, 'error');
-      assert.match(result.error, /Failed to fetch commits/);
+    it('returns error when releases API fetch fails', () => {
+      assertError(fetchWithReleases(new Error('curl: (22) 403')), /Failed to fetch releases/);
     });
 
-    it('returns error when commits API returns empty array', () => {
-      const deps = createMockDeps({
-        'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': '[]',
-      }, testEnv);
+    it('returns error when releases API returns empty array', () => {
+      assertError(fetchWithReleases([]), /No releases found/);
+    });
 
-      const result = fetchChangelog(SINCE_DATE, deps);
-
-      assert.equal(result.status, 'error');
-      assert.match(result.error, /No commits found/);
+    it('returns error when sinceDate is not a date', () => {
+      assertError(fetchWithReleases([OLD_RELEASE], null), /Invalid since date/);
     });
 
     it('returns error when raw changelog fetch fails', () => {
@@ -188,54 +164,14 @@ describe('check-claude-changelog: fetch-changelog.js unit tests', () => {
         'raw.githubusercontent': new Error('curl: (6) Could not resolve host'),
       }, testEnv);
 
-      const result = fetchChangelog(SINCE_DATE, deps);
-
-      assert.equal(result.status, 'error');
-      assert.match(result.error, /Failed to fetch changelog/);
+      assertError(fetchChangelog(SINCE_DATE, deps), /Failed to fetch changelog/);
     });
-  });
 
-  describe('parameter validation', () => {
     it('throws when deps is null', () => {
       assert.throws(
         () => fetchChangelog(SINCE_DATE, null),
         { name: 'Error', message: /deps parameter required/ }
       );
-    });
-
-    it('returns empty versions when sinceDate is null (no commits pass filter)', () => {
-      const deps = createMockDeps({
-        'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': COMMITS_JSON,
-        'commits/abc123': COMMIT_DETAIL_V2_1_87,
-        'commits/def456': COMMIT_DETAIL_V2_1_88,
-      }, testEnv);
-
-      const result = fetchChangelog(null, deps);
-
-      assert.equal(result.status, 'success');
-      assert.equal(result.data.versions.length, 0);
-    });
-  });
-
-  describe('options', () => {
-    it('includes maxVersions in the curl per_page query parameter', () => {
-      let capturedCmd = '';
-
-      const deps = createMockDeps({
-        'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': (cmd) => {
-          capturedCmd = cmd;
-          return COMMITS_JSON;
-        },
-        'commits/abc123': COMMIT_DETAIL_V2_1_87,
-        'commits/def456': COMMIT_DETAIL_V2_1_88,
-      }, testEnv);
-
-      const result = fetchChangelog(SINCE_DATE, deps, { maxVersions: 25 });
-
-      assert.equal(result.status, 'success');
-      assert.match(capturedCmd, /per_page=25/);
     });
   });
 
@@ -261,7 +197,7 @@ describe('check-claude-changelog: fetch-changelog.js unit tests', () => {
       '',
     ].join('\n');
 
-    it('returns versions newer than sinceVersion, skipping commit API', () => {
+    it('returns versions newer than sinceVersion, skipping releases API', () => {
       const deps = createMockDeps({
         'raw.githubusercontent': MULTI_VERSION_CHANGELOG,
       }, testEnv);
@@ -337,14 +273,7 @@ describe('check-claude-changelog: fetch-changelog.js unit tests', () => {
     });
 
     it('sets sinceVersion to null when not provided', () => {
-      const deps = createMockDeps({
-        'raw.githubusercontent': RAW_CHANGELOG,
-        'commits?path=CHANGELOG.md': COMMITS_JSON,
-        'commits/abc123': COMMIT_DETAIL_V2_1_87,
-        'commits/def456': COMMIT_DETAIL_V2_1_88,
-      }, testEnv);
-
-      const result = fetchChangelog(SINCE_DATE, deps);
+      const result = fetchWithReleases(JSON.parse(RELEASES_JSON));
 
       assert.equal(result.data.sinceVersion, null);
     });

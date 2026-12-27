@@ -3,7 +3,7 @@
 ## Input
 
 - Filtered changelog entries (from parse step)
-- Project context (from Explore agent in Step 4)
+- Project context (from Step 4)
 
 ## Instructions
 

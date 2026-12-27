@@ -99,9 +99,8 @@ Show filtered entries grouped by category as plain text, matching the existing s
   - `Minor` — `"{{MAJOR}}.{{NEXT_MINOR}}.0"`
   - `Patch` — `"{{MAJOR}}.{{MINOR}}.{{NEXT_PATCH}}"`
   - `Placeholder` — `"Use NEXT_RELEASE as the version"`
-  - `Custom` — `"Specify a version in chat"`
 
-`Custom` → prompt in plain text for the version string.
+A free-text answer (the automatic "Other" option) → use it as the version string.
 
 **Final approval** — call `AskUserQuestion`:
 - Question: `"Approve these entries?"`

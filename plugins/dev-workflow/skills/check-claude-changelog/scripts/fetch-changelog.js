@@ -70,49 +70,40 @@ function extractVersionsSince(changelogRaw, sinceVersion) {
 }
 
 /**
- * Discover versions via GitHub commit API, filtered by date.
- * @returns {{ versions: Array } | { error: string }}
+ * Find versions released on or after sinceDate, via the GitHub releases API.
+ * One page (100 releases) is fetched. `incomplete` is true when that page does not reach back to sinceDate.
+ * @returns {{ versions: Array, incomplete: boolean } | { error: string }}
  */
-function fetchVersionsByDate(sinceDate, maxVersions, deps) {
-  let commitsJson;
+function fetchVersionsByDate(sinceDate, deps) {
+  // Compare timestamps, not strings: git dates carry a local offset, GitHub returns UTC
+  const since = Date.parse(sinceDate);
+  if (Number.isNaN(since)) {
+    return { error: `Invalid since date: ${sinceDate}` };
+  }
+
+  let releases;
   try {
-    const raw = deps.exec(
-      `curl -sf "${API_BASE}/commits?path=CHANGELOG.md&per_page=${maxVersions}"`
-    );
-    commitsJson = JSON.parse(raw);
+    releases = JSON.parse(deps.exec(`curl -sf "${API_BASE}/releases?per_page=100"`));
   } catch (err) {
-    return { error: `Failed to fetch commits: ${err.message}` };
+    return { error: `Failed to fetch releases: ${err.message}` };
   }
 
-  if (!Array.isArray(commitsJson) || commitsJson.length === 0) {
-    return { error: 'No commits found for CHANGELOG.md' };
+  if (!Array.isArray(releases) || releases.length === 0) {
+    return { error: 'No releases found' };
   }
 
-  const matching = commitsJson
-    .map(c => ({ sha: c.sha, date: c.commit.author.date }))
-    .filter(c => c.date >= sinceDate);
+  const all = releases
+    .map(r => ({
+      version: r.tag_name.replace(/^v/, ''),
+      date: r.published_at,
+      dateShort: r.published_at.slice(0, 10)
+    }))
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 
-  const versions = [];
-  for (const commit of matching) {
-    try {
-      const raw = deps.exec(`curl -sf "${API_BASE}/commits/${commit.sha}"`);
-      const detail = JSON.parse(raw);
-      const patch = detail.files?.[0]?.patch || '';
-      const versionMatch = patch.match(/^\+## (\d+\.\d+\.\d+)/m);
-      if (versionMatch) {
-        versions.push({
-          version: versionMatch[1],
-          date: commit.date,
-          dateShort: commit.date.slice(0, 10)
-        });
-      }
-    } catch {
-      // Skip commits where fetch/parse fails
-    }
-  }
-
-  versions.sort((a, b) => b.date.localeCompare(a.date));
-  return { versions };
+  return {
+    versions: all.filter(v => Date.parse(v.date) >= since),
+    incomplete: Date.parse(all.at(-1).date) > since
+  };
 }
 
 /**
@@ -120,14 +111,13 @@ function fetchVersionsByDate(sinceDate, maxVersions, deps) {
  * @param {string} sinceDate - ISO 8601 date string to filter versions after
  * @param {object} deps - Dependencies { exec, writeFile, tmpdir }
  * @param {object} [options] - Options
- * @param {number} [options.maxVersions=10] - Max versions to fetch
  * @param {string} [options.sinceVersion] - Version to filter from (e.g. "2.1.50"), overrides sinceDate
  * @returns {{ status: string, data?: object, error?: string }}
  */
 export function fetchChangelog(sinceDate, deps, options = {}) {
   if (!deps) throw new Error('deps parameter required');
 
-  const { maxVersions = 10, sinceVersion } = options;
+  const { sinceVersion } = options;
 
   const changelog = fetchRawChangelog(deps);
   if (changelog.error) {
@@ -135,19 +125,20 @@ export function fetchChangelog(sinceDate, deps, options = {}) {
   }
 
   let versions;
+  let incomplete = false;
   if (sinceVersion) {
     versions = extractVersionsSince(changelog.changelogRaw, sinceVersion);
   } else {
-    const result = fetchVersionsByDate(sinceDate, maxVersions, deps);
+    const result = fetchVersionsByDate(sinceDate, deps);
     if (result.error) {
       return { status: 'error', error: result.error };
     }
-    versions = result.versions;
+    ({ versions, incomplete } = result);
   }
 
   return {
     status: 'success',
-    data: { versions, changelogFile: changelog.changelogFile, sinceVersion: sinceVersion || null }
+    data: { versions, incomplete, changelogFile: changelog.changelogFile, sinceVersion: sinceVersion || null }
   };
 }
 
@@ -156,13 +147,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const sinceIndex = args.indexOf('--since');
   const sinceVersionIndex = args.indexOf('--since-version');
-  const maxIndex = args.indexOf('--max');
 
   const sinceDate = sinceIndex !== -1 ? args[sinceIndex + 1] : new Date(Date.now() - 30 * 86400000).toISOString();
   const sinceVersion = sinceVersionIndex !== -1 ? args[sinceVersionIndex + 1] : undefined;
-  const maxVersions = maxIndex !== -1 ? parseInt(args[maxIndex + 1], 10) : 10;
 
-  const result = fetchChangelog(sinceDate, createDefaultDeps(), { maxVersions, sinceVersion });
+  const result = fetchChangelog(sinceDate, createDefaultDeps(), { sinceVersion });
   console.log(JSON.stringify(result, null, 2));
 }
 /* node:coverage enable */

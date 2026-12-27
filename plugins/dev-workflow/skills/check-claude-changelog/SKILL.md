@@ -36,7 +36,7 @@ When no argument is provided, defaults to showing changes since the last git com
 |------|----------|
 | DELEGATE_TO | Read the referenced file, execute its instructions, return here. |
 | Narration | Narrate only STEP_DESCRIPTION steps; all others silent. |
-| Script output | Scripts return JSON: `status` ("success" or "error"), `data` or `message`. |
+| Script output | Scripts return JSON: `status` ("success" or "error"), then `data` on success or `error` (the message) on failure. |
 
 ---
 
@@ -75,6 +75,8 @@ node "${CLAUDE_SKILL_DIR}/scripts/fetch-changelog.js" --since "{{last_commit_dat
 ```
 
 On success: the script writes the full changelog to a temp file. Use the Read tool on the `changelogFile` path from the JSON output to get the content. **DO NOT** fetch the changelog again — use this file for all subsequent steps.
+
+If `incomplete` is true, the list does not reach back to the since date. Continue, and report it in Step 6.
 
 On error: **HALT** and display the error to the user.
 
@@ -133,6 +135,8 @@ Versions X.Y.Z – A.B.C
 **Actionable Items**: Concrete suggestions for this project, version in parentheses. Only items relevant to Step 4 context.
 
 Do NOT list the full changelog version-by-version.
+
+If `incomplete` is true, say above the table that releases older than the last version in the list are missing, and that `/check-claude-changelog since <version>` covers them.
 
 If no commits were found, note that you're showing recent versions as a fallback.
 If no actionable items were identified, say so.
