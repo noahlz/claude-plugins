@@ -1,0 +1,35 @@
+name: Validate plugins
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'plugins/**'
+      - '.claude-plugin/**'
+      - '.github/workflows/validate-plugins.yml'
+  pull_request:
+    paths:
+      - 'plugins/**'
+      - '.claude-plugin/**'
+      - '.github/workflows/validate-plugins.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24.x
+    - run: npm install --global @anthropic-ai/claude-code
+    - run: claude plugin validate --strict .
+    # The marketplace check doesn't cover each plugin's skills and agents
+    - name: Validate each plugin
+      run: |
+        for dir in plugins/*/; do
+          claude plugin validate --strict "$dir"
+        done
