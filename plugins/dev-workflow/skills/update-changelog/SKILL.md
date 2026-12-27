@@ -11,7 +11,7 @@ allowed-tools:
 
 Write changelog entries for commits since the last release, matching the project's existing format.
 
-Activate only on `/update-changelog` or explicit request. Follow steps EXACTLY.
+Activate only on `/update-changelog` or explicit request.
 
 # Workflow Checklist
 

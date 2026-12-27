@@ -12,7 +12,7 @@ Aggressively distill LLM-facing prose to imperative essentials.
 
 | Mode | Trigger | Output |
 |------|---------|--------|
-| skill | `SKILL.md`, agent `.md` | 1–3 imperative sentences (body only) |
+| skill | `SKILL.md`, agent `.md` | 1–3 imperative sentences, plus the frontmatter `description` |
 | instruction | `CLAUDE.md`, references, rules, multi-section docs | Imperative bullets per `##` section |
 | skip | `README.md` | Use `/tighten-for-llms` instead |
 

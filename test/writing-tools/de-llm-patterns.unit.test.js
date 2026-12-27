@@ -33,6 +33,15 @@ describe('de-llm Pattern 12 metaphor blacklist', () => {
     });
   }
 
+  it('blacklist callout names every blacklist word', () => {
+    // The section also lists these words under Detection and Literal exceptions,
+    // so check the callout line alone.
+    const callout = section.split('\n').find(l => l.includes('Blacklist (zero tolerance)'));
+    assert.ok(callout, 'blacklist callout missing from Pattern 12');
+    const missing = BLACKLIST.filter(word => !new RegExp(`\\b${word}\\b`, 'i').test(callout));
+    assert.deepEqual(missing, []);
+  });
+
   it('Pattern 12 carries the zero-tolerance delete directive', () => {
     assert.match(section, /zero tolerance/i,
       'blacklist callout missing the zero-tolerance framing');

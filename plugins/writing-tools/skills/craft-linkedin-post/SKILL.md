@@ -6,7 +6,7 @@ user-invocable: true
 
 ## Workflow
 
-1. Ask what the user wants to write about — angle, audience, examples. Do NOT draft yet.
+1. Check the outline for angle, audience, and examples. Ask only for what is missing, and wait for the answer before drafting.
 2. Draft the post. Output in full.
 3. Dispatch the `linkedin-reviewer` agent to review the draft. Output the feedback. Ask direction. Do NOT revise yet.
 4. Revise passage-by-passage — original and revised side by side, pause after each; do not continue until approved:
