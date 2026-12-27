@@ -3,7 +3,7 @@
 ## Input
 
 - Raw changelog text from `fetch-changelog.js`
-- Version list (with dates) filtered to versions since the last commit
+- Version list from the script, filtered to versions since the last commit or since `sinceVersion` (dates are null with `sinceVersion`)
 
 ## Instructions
 
