@@ -22,7 +22,7 @@ Before committing, the skill shows the message and asks what to do:
 
 Merges always create a merge commit (`--no-ff`). If the commit itself fails, for example in a hook, the merge stays staged.
 
-Requires Node.js 22+ and git 2.32+ (for `git commit --trailer`). The plugin installs [ccusage](https://github.com/ryoppippi/ccusage), which reads the usage data.
+Requires Node.js 22+ and git 2.32+ (for `git commit --trailer`). The plugin installs [genai-prices](https://github.com/pydantic/genai-prices), which calculates the costs.
 
 ## Trailer Format
 
@@ -44,6 +44,17 @@ Claude-Cost-Metrics: {"method":"inc","cost":[{"model":"...","cost":N.NN,"in":N,"
 - **Start of the window:** the latest cost commit on any branch, local or remote. Commits without a cost trailer do not count.
 - **Subagents:** their usage is included, with duplicate entries removed.
 - **Failure:** if there is no usage to record, the script reports why and the commit does not run.
+
+### Pricing
+
+The script reads token counts from Claude Code's transcripts and prices each message with genai-prices. This covers 5-minute and 1-hour cache writes, higher rates for long prompts, and fast mode.
+
+- **Price list:** downloaded at most once a day to `~/.cache/dev-workflow/claude-prices.json` (or under `$XDG_CACHE_HOME`), which all repositories share. If the download fails, the script uses the old list and says so. With no list at all, it fails.
+- **New Claude models:** if the list lacks a model, the script downloads it again. If the model is still missing, the script fails and names it, and the next cost commit picks up the usage.
+- **Other models**, such as local ones, count as $0.
+- **Not included:** the surcharge for US-only inference.
+
+Trailers written up to version 0.14.3 are too low, by about 20% with 1-hour prompt caching. That version priced 1-hour cache writes at the 5-minute rate.
 
 ### Worktrees
 

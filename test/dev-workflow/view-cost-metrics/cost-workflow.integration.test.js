@@ -1,8 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { join } from 'node:path';
-import { execNodeScript, getPluginScriptPath, setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
-import { derivedSessionId, setupGitRepo, writeTranscript } from '../commit-with-costs/helpers.js';
+import { setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
+import { derivedSessionId, runCostScript, setupGitRepo, writeTranscript } from '../commit-with-costs/helpers.js';
 
 describe('view-cost-metrics: cost-workflow.js', () => {
   let testEnv;
@@ -15,9 +14,7 @@ describe('view-cost-metrics: cost-workflow.js', () => {
   afterEach(() => teardownTestEnv(testEnv));
 
   const run = (...args) => {
-    const { stdout, exitCode } = execNodeScript(getPluginScriptPath('dev-workflow', 'view-cost-metrics', 'cost-workflow.js'), {
-      args, cwd: testEnv.tmpDir, env: { CLAUDE_CONFIG_DIR: join(testEnv.tmpDir, '.claude'), HOME: testEnv.tmpDir }
-    });
+    const { stdout, exitCode } = runCostScript(testEnv, 'view-cost-metrics', 'cost-workflow.js', { args });
     return { exitCode, json: JSON.parse(stdout) };
   };
 

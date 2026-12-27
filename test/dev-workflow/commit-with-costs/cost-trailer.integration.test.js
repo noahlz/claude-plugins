@@ -38,13 +38,31 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
 
   it('leaves out models with zero usage', () => {
     writeTranscript(testEnv, derivedSessionId(testEnv), [
-      { timestamp: PAST, model: 'used' },
-      { timestamp: PAST, model: 'unused', cost: 0, input: 0, output: 0 }
+      { timestamp: PAST },
+      { timestamp: PAST, model: 'unused', input: 0 }
     ]);
 
     const { cost } = parseTrailer(runCostTrailer(testEnv).stdout);
 
-    assert.deepEqual(cost.map(c => c.model), ['used']);
+    assert.deepEqual(cost.map(c => c.model), ['claude-test']);
+  });
+
+  it('reports only uncached input as `in`', () => {
+    const usage = { cache_creation_input_tokens: 3000, cache_read_input_tokens: 4000 };
+    writeTranscript(testEnv, derivedSessionId(testEnv), [{ timestamp: PAST, input: 10, output: 20, usage }]);
+
+    const { cost: [row] } = parseTrailer(runCostTrailer(testEnv).stdout);
+
+    assert.deepEqual([row.in, row.out, row.cacheWrites, row.cacheReads], [10, 20, '3k', '4k']);
+  });
+
+  it('keeps the note about an unpriced model out of the trailer', () => {
+    writeTranscript(testEnv, derivedSessionId(testEnv), [{ timestamp: PAST, model: 'local-model' }]);
+
+    const { stdout, stderr } = runCostTrailer(testEnv);
+
+    assert.deepEqual(parseTrailer(stdout).cost.map(c => [c.model, c.cost]), [['local-model', 0]]);
+    assert.match(stderr, /no price found for local-model/);
   });
 
   it('fails when the session has no usage', () => {
@@ -53,11 +71,19 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     assertFails(runCostTrailer(testEnv), /No valid usage found/);
   });
 
+  it('fails when there is no usage since the last cost commit', () => {
+    writeTranscript(testEnv, derivedSessionId(testEnv), [{ timestamp: PAST }]);
+    const trailer = runCostTrailer(testEnv).stdout.trim();
+    execGit(['commit', '--allow-empty', '-m', 'Add change', '--trailer', trailer], { cwd: testEnv.tmpDir });
+
+    assertFails(runCostTrailer(testEnv), /No valid usage found for \S+ since/);
+  });
+
   it('anchors the next run to a commit made with git commit --trailer', () => {
     const cwd = testEnv.tmpDir;
     const sessionId = derivedSessionId(testEnv);
     const attribution = 'Co-Authored-By: Claude <noreply@anthropic.com>';
-    writeTranscript(testEnv, sessionId, [{ timestamp: PAST, cost: 0.5 }]);
+    writeTranscript(testEnv, sessionId, [{ timestamp: PAST }]);
 
     const first = runCostTrailer(testEnv).stdout.trim();
     assert.equal(parseTrailer(first).method, 'cum');
@@ -70,7 +96,7 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     assert.equal(trailers, `${attribution}\n${first}`);
 
     const later = new Date(Date.now() + 3_600_000).toISOString();
-    writeTranscript(testEnv, sessionId, [{ timestamp: PAST, cost: 0.5 }, { timestamp: later, cost: 0.25 }]);
+    writeTranscript(testEnv, sessionId, [{ timestamp: PAST }, { timestamp: later, input: 250_000 }]);
 
     const next = parseTrailer(runCostTrailer(testEnv).stdout);
     assert.equal(next.method, 'inc');

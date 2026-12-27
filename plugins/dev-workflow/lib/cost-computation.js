@@ -1,3 +1,5 @@
+import { priceMessage } from './pricing.js';
+
 /**
  * Abbreviate a token count to a compact string (e.g. 213097 → "213k").
  * Values under 1000 are returned as-is (number). Cache counts are informational only.
@@ -10,75 +12,36 @@ function abbreviateTokens(count) {
 }
 
 /**
- * Aggregate usage entries by model name, summing tokens and cost.
- * @param {Array} entries - Usage entries with {model, usage:{...}, costUSD}
- * @returns {Array} - [{model, cost, in, out, cacheWrites, cacheReads}] cost rounded to 2 decimal
- *   places; cacheWrites/cacheReads are abbreviated strings (e.g. "213k") — informational only
+ * Sum usage and cost by model, leaving out models without usage.
+ * @param {Array} messages - From readMessages in transcripts.js
+ * @param {string|null} since - ISO 8601 cutoff, exclusive (null = all messages)
+ * @param {(message: object) => number} price - USD cost of one message
+ * @returns {Array} - [{model, cost, in, out, cacheWrites, cacheReads}] `in` is uncached input only;
+ *   cost is rounded to 2 decimal places; cacheWrites/cacheReads are abbreviated strings (e.g. "213k")
  */
-export function aggregateEntriesByModel(entries) {
+export function computeCosts(messages, since, price = priceMessage) {
+  const sinceMs = since ? Date.parse(since) : -Infinity;
   const byModel = new Map();
 
-  for (const entry of entries) {
-    const key = entry.model || 'unknown';
+  for (const message of messages) {
+    if (message.timestamp <= sinceMs) continue;
 
-    if (!byModel.has(key)) {
-      byModel.set(key, { cost: 0, in: 0, out: 0, cacheWrites: 0, cacheReads: 0 });
-    }
-
-    const agg = byModel.get(key);
-    // Token counts are nested under entry.usage; costUSD is at the top level
-    agg.in += entry.usage?.inputTokens ?? 0;
-    agg.out += entry.usage?.outputTokens ?? 0;
-    agg.cacheWrites += entry.usage?.cacheCreationInputTokens ?? 0;
-    agg.cacheReads += entry.usage?.cacheReadInputTokens ?? 0;
-    agg.cost += entry.costUSD ?? 0;
+    const { model, usage } = message;
+    const sum = byModel.get(model) ?? { cost: 0, in: 0, out: 0, cacheWrites: 0, cacheReads: 0 };
+    sum.cost += price(message);
+    sum.in += usage.input_tokens;
+    sum.out += usage.output_tokens;
+    sum.cacheWrites += usage.cache_creation_input_tokens ?? 0;
+    sum.cacheReads += usage.cache_read_input_tokens ?? 0;
+    byModel.set(model, sum);
   }
 
-  return Array.from(byModel, ([model, agg]) => ({
+  return Array.from(byModel, ([model, sum]) => ({
     model,
-    cost: Math.round(agg.cost * 100) / 100,
-    in: agg.in,
-    out: agg.out,
-    cacheWrites: abbreviateTokens(agg.cacheWrites),
-    cacheReads: abbreviateTokens(agg.cacheReads)
-  }));
-}
-
-/**
- * Identity of an API call. ccusage's entries carry no message ID, but a copied transcript
- * repeats the original's timestamp (to the millisecond) and token counts.
- */
-function entryKey({ timestamp, model, usage = {} }) {
-  return [
-    new Date(timestamp).getTime(), model,
-    usage.inputTokens, usage.outputTokens, usage.cacheCreationInputTokens, usage.cacheReadInputTokens
-  ].join('|');
-}
-
-/**
- * Compute per-model costs over the given sessions' combined usage.
- *
- * ccusage includes subagent transcripts and removes duplicates within one session. Copies of an
- * entry in a second session, as when a conversation is resumed elsewhere, are removed here.
- *
- * @param {Array<string>} sessionIds
- * @param {string|null} since - ISO 8601 cutoff, exclusive (null = all entries)
- * @param {(sessionId: string) => Promise<Array>} loadBlockData
- * @returns {Promise<Array>} Rows from aggregateEntriesByModel
- */
-export async function computeCosts(sessionIds, since, loadBlockData) {
-  const sessions = await Promise.all(sessionIds.map(loadBlockData));
-  const sinceMs = since ? new Date(since).getTime() : -Infinity;
-
-  const seen = new Set();
-  const pooled = [];
-  for (const blocks of sessions) {
-    const fresh = blocks
-      .flatMap(block => block.entries ?? [])
-      .filter(entry => new Date(entry.timestamp).getTime() > sinceMs && !seen.has(entryKey(entry)));
-    pooled.push(...fresh);
-    fresh.forEach(entry => seen.add(entryKey(entry)));
-  }
-
-  return aggregateEntriesByModel(pooled);
+    cost: Math.round(sum.cost * 100) / 100,
+    in: sum.in,
+    out: sum.out,
+    cacheWrites: abbreviateTokens(sum.cacheWrites),
+    cacheReads: abbreviateTokens(sum.cacheReads)
+  })).filter(row => row.in > 0 || row.out > 0 || row.cost > 0);
 }

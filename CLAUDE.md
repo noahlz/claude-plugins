@@ -10,9 +10,9 @@ A collection of Claude Code [plugins](https://code.claude.com/docs/en/plugins) f
 - Do NOT preserve backwards compatibility when enhancing or refactoring.
 - Write tests for all changes and run `npm --silent test` to verify your work. See [test/CLAUDE.md](./test/CLAUDE.md).
 
-## ccusage
+## Cost Tracking
 
-Be aware: the `dev-workflow` commit skills (`commit-with-costs`, `view-cost-metrics`) use [`ccusage`](https://github.com/ryoppippi/ccusage) to extract Claude Code session cost data for commit trailers.
+The `dev-workflow` cost skills (`commit-with-costs`, `view-cost-metrics`) read Claude Code's transcripts and price them with [`@pydantic/genai-prices`](https://github.com/pydantic/genai-prices). Only `plugins/dev-workflow/lib/pricing.js` may import it.
 
 ## Versioning
 

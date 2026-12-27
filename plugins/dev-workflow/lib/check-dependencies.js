@@ -3,7 +3,7 @@
 // Ensures plugin npm dependencies are installed.
 // Usage: node check-dependencies.js <plugin-root-dir>
 // Always exits 0 — output content is read by the skill preprocessor, not the exit code.
-// Silent if node_modules already exists; runs npm install if missing, prints success or warning.
+// Silent if every dependency in package.json is installed; otherwise runs npm install, prints success or warning.
 
 import fs from 'fs';
 import path from 'path';
@@ -15,13 +15,15 @@ if (!pluginRoot) {
   process.exit(0);
 }
 
-const nodeModules = path.join(pluginRoot, 'node_modules');
-
-if (fs.existsSync(nodeModules)) {
-  process.exit(0);
+// Checks each one, since node_modules from an older plugin version lacks newly added dependencies
+function hasAllDependencies() {
+  const { dependencies = {} } = JSON.parse(fs.readFileSync(path.join(pluginRoot, 'package.json'), 'utf-8'));
+  return Object.keys(dependencies).every(name => fs.existsSync(path.join(pluginRoot, 'node_modules', name)));
 }
 
 try {
+  if (hasAllDependencies()) process.exit(0);
+
   execSync(`npm install --prefix "${pluginRoot}" --silent`, { stdio: 'pipe' });
   console.log('Plugin dependencies installed.');
   process.exit(0);

@@ -12,7 +12,7 @@ Shows the cost since the last cost commit, broken down by model. This is what th
 
 ## Dependencies
 
-- **ccusage** - Claude Code usage library ([ryoppippi/ccusage](https://github.com/ryoppippi/ccusage))
+- **genai-prices** - LLM price calculation ([pydantic/genai-prices](https://github.com/pydantic/genai-prices))
   - Installed automatically by the plugin via `package.json`
 
 ## Usage

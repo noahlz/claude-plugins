@@ -6,9 +6,6 @@
 
 import { computeRepoCosts, formatCostTrailer } from '../../../lib/repo-costs.js';
 
-// ccusage logs "Loaded pricing for N models" to stdout, which would end up in the trailer.
-// It reads LOG_LEVEL when first imported, and computeRepoCosts imports it lazily.
-process.env.LOG_LEVEL = '0';
 try {
   console.log(formatCostTrailer(await computeRepoCosts()));
 } catch (error) {

@@ -5,14 +5,14 @@
 //   incremental (default): since the last cost commit, i.e. what the next one would record
 //   cumulative: all recorded usage
 
-import { getCleanupPeriodDays } from '../../../lib/ccusage-operations.js';
+import { getCleanupPeriodDays } from '../../../lib/transcripts.js';
 import { computeRepoCosts } from '../../../lib/repo-costs.js';
 
-// Keeps ccusage's log lines out of the JSON
-process.env.LOG_LEVEL = '0';
 let result;
 try {
-  const { sessionId, method, since, costs } = await computeRepoCosts({ cumulative: process.argv[2] === 'cumulative' });
+  const { sessionId, since: lastCostCommit, incremental, cumulative } = await computeRepoCosts();
+  const since = process.argv[2] === 'cumulative' ? null : lastCostCommit;
+  const [method, costs] = since ? ['inc', incremental] : ['cum', cumulative];
   result = {
     status: 'success',
     data: { session_id: sessionId, method, since, current_cost: costs, cleanup_period_days: getCleanupPeriodDays() },
