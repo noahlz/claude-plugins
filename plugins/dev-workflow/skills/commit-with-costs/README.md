@@ -1,6 +1,6 @@
 # commit-with-costs
 
-Adds the session's cost to a git commit as a [Git trailer](https://git-scm.com/docs/git-interpret-trailers). Claude Code does the rest of the commit: staging, message and attribution.
+Adds the session's cost to a git commit as a [Git trailer](https://git-scm.com/docs/git-interpret-trailers). Claude Code does the rest of the commit: staging, message and attribution. You approve the message first.
 
 ## Usage
 
@@ -9,6 +9,15 @@ Adds the session's cost to a git commit as a [Git trailer](https://git-scm.com/d
 ```
 
 Or tell Claude: "commit with costs". The message is one line unless you ask for more, e.g. "commit with costs, detailed message". A plain "commit" does not record costs.
+
+Before committing, the skill shows the message and asks what to do:
+
+| Option | Result |
+|--------|--------|
+| Commit | Commits with the message as shown |
+| More details | Adds a body, then asks again. Becomes "Shorter" once there is a body |
+| Cancel | Stops without committing |
+| Other | Type your own changes. The message is redrafted, then you are asked again |
 
 Requires Node.js 22+ and git 2.32+ (for `git commit --trailer`). The plugin installs [ccusage](https://github.com/ryoppippi/ccusage), which reads the usage data.
 
