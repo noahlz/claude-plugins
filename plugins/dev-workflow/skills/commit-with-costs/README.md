@@ -1,6 +1,6 @@
 # commit-with-costs
 
-Adds the session's cost to a git commit as a [Git trailer](https://git-scm.com/docs/git-interpret-trailers). Claude Code does the rest of the commit: staging, message and attribution. You approve the message first.
+Adds the project's cost since the last cost commit to a git commit, as a [Git trailer](https://git-scm.com/docs/git-interpret-trailers). Claude Code does the rest of the commit: staging, message and attribution. You approve the message first.
 
 ## Usage
 
@@ -29,14 +29,15 @@ Claude-Cost-Metrics: {"method":"inc","cost":[{"model":"...","cost":N.NN,"in":N,"
 
 | `method` | Cost covers |
 |----------|-------------|
-| `inc` | Usage since the last commit with a cost trailer for this session |
-| `cum` | All recorded usage for the session. Used when no earlier commit has a matching trailer |
+| `inc` | Usage since the last commit with a cost trailer for this session ID |
+| `cum` | All recorded usage for the session ID. Used when no earlier commit has a matching trailer |
 | `merge` | Same as `inc`, for a merge commit. Written by [`merge-with-costs`](../merge-with-costs/README.md) |
 
 `since` is the date of that earlier commit. It is omitted for `cum`.
 
 ## Cost Method
 
+- **Scope:** every Claude Code session run in the project directory, not only the one making the commit.
 - **Session ID:** the project root's absolute path with every non-alphanumeric character replaced by `-`, e.g. `/Users/me/my-project` → `-Users-me-my-project`. Each git worktree has its own path, so its own session and costs.
 - **Override:** if `.claude/settings.plugins.commit-with-costs.json` exists, its `sessionId` is used instead. The skill never creates this file.
 - **Skipped commits:** commits without a cost trailer, or with another session's, do not move the start of the cost window.

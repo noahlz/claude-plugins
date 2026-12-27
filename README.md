@@ -53,7 +53,7 @@ Workflows for common development tasks.
 
 | Skill | Description | Slash Command |
 |-------|-------------|---------------|
-| [`commit-with-costs`](./plugins/dev-workflow/skills/commit-with-costs/SKILL.md) | Add the session's cost to a git commit as a trailer. Claude Code does the rest of the commit. | `/commit-with-costs` |
+| [`commit-with-costs`](./plugins/dev-workflow/skills/commit-with-costs/SKILL.md) | Add the project's cost since the last cost commit to a git commit, as a trailer. Claude Code does the rest of the commit. | `/commit-with-costs` |
 | [`merge-with-costs`](./plugins/dev-workflow/skills/merge-with-costs/SKILL.md) | Merge sub-agent worktree branches, resolve any conflicts, and record the project session's cost in the merge commit. | `/merge-with-costs` |
 | [`view-cost-metrics`](./plugins/dev-workflow/skills/view-cost-metrics/SKILL.md) | Display current session cost metrics without creating a commit. | `/view-cost-metrics` |
 | [`check-claude-changelog`](./plugins/dev-workflow/skills/check-claude-changelog/SKILL.md) | Check Claude Code changelog for updates since your last commit, with relevance scoring. | `/check-claude-changelog [since <version>]` |

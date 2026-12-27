@@ -1,6 +1,6 @@
 ---
 name: commit-with-costs
-description: Create a git commit with a trailer for session cost metrics. Use when the user asks to commit with costs or to track what a commit cost.
+description: Create a git commit with a trailer for the project's cost since the last cost commit. Use when the user asks to commit with costs or to track what a commit cost.
 effort: low
 allowed-tools:
   - AskUserQuestion
@@ -23,7 +23,7 @@ the `question` field so the user can see it. Options:
 
 Treat any other answer as revision instructions: redraft, then ask again.
 
-Once approved, add the session's cost to the `git commit` call:
+Once approved, add the project's cost since the last cost commit to the `git commit` call:
 
 ```bash
 COST=$(node "${CLAUDE_SKILL_DIR}/scripts/cost-trailer.js") && git commit ... --trailer "$COST"
