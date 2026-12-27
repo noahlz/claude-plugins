@@ -14,7 +14,9 @@ export function createDefaultDeps() {
     exec: (cmd) => execSync(cmd, {
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe'],
-      timeout: 30000
+      timeout: 30000,
+      // CHANGELOG.md exceeds Node's 1 MB default
+      maxBuffer: 64 * 1024 * 1024
     }),
     writeFile: (path, content) => writeFileSync(path, content, 'utf8'),
     tmpdir: () => tmpdir()
