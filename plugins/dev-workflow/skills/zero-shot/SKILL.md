@@ -22,7 +22,7 @@ Read file, record word count, then pick classification:
 
    | Classification | Triggers | Output |
    |---|---|---|
-   | skill | Single-concept `SKILL.md` or agent without numbered steps | 1–3 imperative sentences (body only) |
+   | skill | Single-concept `SKILL.md` or agent without numbered steps | 1–3 imperative sentences, plus the frontmatter `description` |
    | procedural | `SKILL.md` or agent with numbered checklist or `## N.` headers | Numbered list, 1–3 sentences per step |
    | instruction | `CLAUDE.md`, `references/**`, `rules/**`, any non-sequential multi-`##` doc | Imperative bullets per `##` section |
 
@@ -36,13 +36,13 @@ Precedence:
 
 Aggression: trust LLM priors — never restate well-known formats, algorithms, etiquette, or structure the imperative already implies. Delete-test every sentence: if removal doesn't break the task, drop it. Draft, then cut again — first drafts always under-cut.
 
-Reduction targets (min): common-knowledge ≥95%, skill ≥85%, procedural ≥75%, instruction ≥60%. If draft misses, identify under-performing clauses and cut before reporting.
+Typical reduction: common-knowledge ~95%, skill ~85%, procedural ~75%, instruction ~60%. These describe usual results, not quotas: stop once every remaining sentence passes the delete-test.
 
 Write in imperative voice. One verb per bullet, no qualifiers.
 
 Cut:
-- Framing (`Overview`, `Background`, `Introduction`), result descriptions, H1s restating the filename.
-- Examples, rationale, illustrative code, redundant "should not" clauses.
+- Framing (`Overview`, `Background`, `Introduction`), result descriptions that restate the steps, H1s restating the filename.
+- Examples, obvious rationale, illustrative code, redundant "should not" clauses.
 - Format restatement after naming the format.
 - Audience qualifiers redundant with `clean`/`safe`.
 - Error-fallback clauses for common-knowledge tasks — the LLM handles failure.
@@ -50,10 +50,12 @@ Cut:
 - Layout instructions implied by a count.
 - "Output only X" wrappers when the imperative already scopes the response.
 
-Preserve: frontmatter verbatim, non-obvious code blocks.
+Frontmatter `description`: one short imperative on one line. Keep only triggers and exclusions it does not imply, since Claude picks skills and agents by description alone.
+
+Preserve: other frontmatter fields verbatim, non-obvious code blocks, the reason for a non-obvious rule (as a short clause), output formats that a script or person depends on.
 
 Per mode:
-- **Skill**: ≤3 sentences, drop `##`. Common-knowledge: one sentence.
+- **Skill**: ≤3 body sentences, drop `##`. Common-knowledge: one sentence.
 - **Procedural**: numbered list (`1. **Step name.** ...`), 1–3 sentences per step, drop `##`. Merge adjacent steps sharing one action.
 - **Instruction**: 2–6 imperative bullets per `##`, preserve headers and rule/mapping tables.
 
@@ -61,7 +63,7 @@ Output: dry-run prints fenced markdown headed `## Dry Run: <path>`. Apply uses E
 
 ## 4. Report
 
-- Recount before printing. If reduction misses target, return to Distill — never report a miss.
+- Recount before printing. Report the actual reduction.
 - Print the table; append `(dry run — file not modified)` if dry-run.
 - Append `⚠ Experimental — review for lost nuance before committing.`
 

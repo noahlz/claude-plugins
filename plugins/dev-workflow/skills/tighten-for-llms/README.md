@@ -35,4 +35,6 @@ Tightens all `README.md` files (excluding `node_modules`).
 ```
 Tightens all `.claude/rules/**/*.md` and `CLAUDE.md` files.
 
+In skill and agent files, also tightens the frontmatter `description`, keeping its trigger conditions.
+
 After editing, displays a word count table showing before/after counts and reduction percentage per file.

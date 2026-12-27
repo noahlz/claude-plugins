@@ -1,5 +1,7 @@
 # Pattern Catalog
 
+Some "After" cells contain figures, links, or causes that "Before" lacks. They show the form to use when the source supplies those details. Never add a fact the source doesn't contain: state only what remains, or delete the sentence.
+
 ## 1. Puffery Verbs
 
 **Detection:** `stands as`, `serves as`, `is a testament to`, `underscores`, `marks a pivotal moment`, `reflects broader`, `exemplifies`.
@@ -179,7 +181,7 @@ Fix the prose, not the formatting.
 
 ## 12. Compressed Abstract or Metaphorical Phrasing
 
-**🚫 Blacklist (zero tolerance).** These words are always scanned — never skipped, never softened: `shape`/`shaped`, `tension`, `boundary`, `unlock`/`unlocks`, `gate`/`gates`/`gated`, `weave`/`woven`, `tapestry`, `interplay`, `surface` (as a verb), `guardrail`, `moat`, `land`/`lands`/`landed`, `gap`/`gaps`. When used metaphorically: rewrite concretely if the referent is recoverable; **delete the phrasing if it is not** — a pure-rhetoric use carries no real claim. Only leave & log when deleting would drop a verifiable fact. Preserve literal technical uses (listed below).
+**🚫 Blacklist (zero tolerance).** These words are always scanned — never skipped, never softened: `shape`/`shaped`, `tension`, `boundary`, `unlock`/`unlocks`, `gate`/`gates`/`gated`, `weave`/`woven`, `tapestry`, `interplay`, `surface` (as a verb), `guardrail`, `moat`, `spine`, `load-bearing`, `land`/`lands`/`landed`, `gap`/`gaps`. When used metaphorically: rewrite concretely if the referent is recoverable; **delete the phrasing if it is not** — a pure-rhetoric use carries no real claim. Only leave & log when deleting would drop a verifiable fact. Preserve literal technical uses (listed below).
 
 **Detection:** Noun phrases that compress abstraction or metaphor in place of concrete description.
 
