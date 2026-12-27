@@ -112,12 +112,12 @@ export function writeTranscript(testEnv, sessionId, entries) {
 }
 
 /** Run a cost script against the test's own Claude directory and price cache, away from the real ones. */
-export function runCostScript(testEnv, skill, script, { cwd = testEnv.tmpDir, args = [] } = {}) {
+export function runCostScript(testEnv, skill, script, { cwd = testEnv.tmpDir, input = '' } = {}) {
   const cacheHome = join(testEnv.tmpDir, '.cache');
   writePriceCache(cacheHome);
   return execNodeScript(getPluginScriptPath('dev-workflow', skill, script), {
     cwd,
-    args,
+    input,
     env: { CLAUDE_CONFIG_DIR: join(testEnv.tmpDir, '.claude'), XDG_CACHE_HOME: cacheHome, HOME: testEnv.tmpDir }
   });
 }

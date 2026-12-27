@@ -16,8 +16,8 @@ describe('view-cost-metrics: cost-workflow.js', () => {
   afterEach(() => teardownTestEnv(testEnv));
 
   /** Run the script, which must exit 0 in every case, and return its report. */
-  const report = () => {
-    const { stdout, exitCode } = runCostScript(testEnv, 'view-cost-metrics', 'cost-workflow.js');
+  const report = (input) => {
+    const { stdout, exitCode } = runCostScript(testEnv, 'view-cost-metrics', 'cost-workflow.js', { input });
     assert.equal(exitCode, 0);
     return stdout;
   };
@@ -32,11 +32,7 @@ describe('view-cost-metrics: cost-workflow.js', () => {
 
     assert.equal(report(), `Project: \`${derivedSessionId(testEnv)}\`
 
-**Since the last cost commit**
-
-No cost commit yet.
-
-**All recorded usage (last 30 days)**
+**No cost commit yet: all recorded usage (last 30 days)**
 
 | Model | Cost | In | Out | Cache writes | Cache reads |
 |---|--:|--:|--:|--:|--:|
@@ -46,15 +42,25 @@ No cost commit yet.
 `);
   });
 
-  it('shows usage since the last cost commit next to the total', () => {
+  for (const input of ['\n', "what's the \"next\" cost?\n"]) {
+    it(`shows only usage since the last cost commit for ${JSON.stringify(input)}`, () => {
+      use({ timestamp: PAST });
+      costCommit();
+      const text = report(input);
+      assert.match(text, /Since the last cost commit/);
+      assert.doesNotMatch(text, /all recorded usage/);
+    });
+  }
+
+  for (const input of ['ext\n', 'extended\n', 'full\n']) it(`adds the total for ${JSON.stringify(input)}`, () => {
     use({ timestamp: PAST });
     costCommit();
     use({ timestamp: PAST }, { timestamp: new Date(Date.now() + 3_600_000).toISOString(), input: 250_000 });
 
-    const [, incremental, cumulative] = report().split('\n\n**');
+    const [, incremental, cumulative] = report(input).split('\n\n**');
 
     assert.match(incremental, /^Since the last cost commit \(\d{4}-.*\*\*Total\*\* \| \*\*\$0\.25\*\*/s);
-    assert.match(cumulative, /^All recorded usage.*\*\*Total\*\* \| \*\*\$0\.75\*\*/s);
+    assert.match(cumulative, /^Extended: all recorded usage.*\*\*Total\*\* \| \*\*\$0\.75\*\*/s);
   });
 
   it('says so when there is no usage since the last cost commit', () => {

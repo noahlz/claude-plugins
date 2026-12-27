@@ -1,8 +1,22 @@
 #!/usr/bin/env node
 
-// Prints the repository's costs as Markdown: since the last cost commit, and in total.
+// Prints the repository's costs since the last cost commit as Markdown.
+// `ext`, `extended` or `full` on stdin adds all recorded usage. SKILL.md passes the user's text through a quoted
+// heredoc, because quotes in it would break a command-line argument.
 // Always exits 0 and prints errors as text: SKILL.md injects the output, and a non-zero exit would
 // abort the whole skill.
+
+import fs from 'fs';
+
+function readRequest() {
+  // On a terminal, reading would wait for input
+  if (process.stdin.isTTY) return '';
+  try {
+    return fs.readFileSync(0, 'utf-8');
+  } catch {
+    return '';
+  }
+}
 
 function costTable(rows) {
   const count = (tokens) => tokens.toLocaleString('en-US');
@@ -15,24 +29,25 @@ function costTable(rows) {
   ].join('\n');
 }
 
-function formatReport({ sessionId, since, incremental, cumulative }, cleanupPeriodDays) {
-  const sinceLastCommit = !since
-    ? 'No cost commit yet.'
-    : incremental.length > 0 ? costTable(incremental) : 'No usage.';
-  return [
-    `Project: \`${sessionId}\``,
-    `**Since the last cost commit${since ? ` (${since})` : ''}**`,
-    sinceLastCommit,
-    `**All recorded usage (last ${cleanupPeriodDays} days)**`,
-    costTable(cumulative)
-  ].join('\n\n');
+function formatReport({ sessionId, since, incremental, cumulative }, { extended, cleanupPeriodDays }) {
+  const allUsage = `all recorded usage (last ${cleanupPeriodDays} days)`;
+  const sections = since
+    ? [
+        `**Since the last cost commit (${since})**`,
+        incremental.length > 0 ? costTable(incremental) : 'No usage.',
+        ...(extended ? [`**Extended: ${allUsage}**`, costTable(cumulative)] : [])
+      ]
+    // The next cost commit would record all of it, so it is shown without `ext` too
+    : [`**No cost commit yet: ${allUsage}**`, costTable(cumulative)];
+  return [`Project: \`${sessionId}\``, ...sections].join('\n\n');
 }
 
 try {
   // Imported here so that a missing dependency is also printed as text
   const { computeRepoCosts } = await import('../../../lib/repo-costs.js');
   const { getCleanupPeriodDays } = await import('../../../lib/transcripts.js');
-  console.log(formatReport(await computeRepoCosts(), getCleanupPeriodDays()));
+  const extended = /\b(ext|extended|full)\b/i.test(readRequest());
+  console.log(formatReport(await computeRepoCosts(), { extended, cleanupPeriodDays: getCleanupPeriodDays() }));
 } catch (error) {
   console.log(`Could not compute costs: ${error.message}`);
 }

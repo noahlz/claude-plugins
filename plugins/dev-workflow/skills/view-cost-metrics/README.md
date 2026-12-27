@@ -6,18 +6,19 @@ Show what the repository has cost, without creating a commit.
 
 ```bash
 /view-cost-metrics
+/view-cost-metrics ext
 ```
 
 Or ask Claude: "how much has this session cost?", "show me the cost", "current costs", etc.
 
 ## Report
 
-One table per time window, with cost and token counts by model:
+Cost and token counts by model. `ext` (or `extended`, `full`) adds a second table:
 
-| Window | Covers |
-|--------|--------|
+| Table | Covers |
+|-------|--------|
 | Since the last cost commit | What the next `/commit-with-costs` would record |
-| All recorded usage | Every transcript Claude Code still has, 30 days by default |
+| All recorded usage (`ext`) | Every transcript Claude Code still has, 30 days by default. Also shown when there is no cost commit yet |
 
 Costs cover the whole repository, worktrees included. See [commit-with-costs](../commit-with-costs/README.md#cost-method) for how they are calculated.
 
