@@ -92,32 +92,26 @@ Writing and editing tools for content creation.
 
 ## Development
 
-### Local Development Setup
+### Local Development
 
-When developing these plugins, you can install them from local source:
+| Mode | Plugins load from | Command |
+|------|-------------------|---------|
+| Normal | The installed release, copied to `~/.claude/plugins/cache/` | `claude` |
+| Dev | Each folder under `./plugins`, for that session only | `./dev.sh` |
+
+[`dev.sh`](./dev.sh) passes each plugin folder to `claude --plugin-dir`, which [replaces an installed plugin of the same name](https://code.claude.com/docs/en/plugins/loading.md#name-conflicts). Any arguments you add go to `claude`.
+
+After editing a plugin, run `/reload-plugins` in the dev session.
+
+`claude plugin list` shows the installed release even in dev mode. To check which copy is in use, look at the base directory Claude Code reports when a skill loads.
+
+Install the release from GitHub, as in [Installation](#installation-claude-code). A marketplace added from a local folder (`claude plugin marketplace add ./`) loads source edits into every session. To update to a new release:
 
 ```bash
-claude plugin marketplace add ./
+claude plugin marketplace update noahlz.github.io
+claude plugin update dev-workflow@noahlz.github.io
+claude plugin update writing-tools@noahlz.github.io
 ```
-
-### Updating
-
-Claude Code caches installed plugins as full copies in `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`. These are regular files, not symlinks — editing your source directory does not change what Claude Code reads.
-
-`/reload-plugins` reloads from this version-keyed cache. If you modify plugin files without bumping the version in `marketplace.json`, `/reload-plugins` will reload the stale cached copy and **not** pick up your source changes.
-
-To pick up source changes without bumping the version, run `./force-reinstall.sh`:
-
-```bash
-./force-reinstall.sh
-```
-
-This script clears the cache directories, uninstalls, and reinstalls from local source.
-
-Use this when:
-- You've modified SKILL.md, scripts, agents, or other plugin files without bumping the version
-- `/reload-plugins` is not reflecting your changes
-
 
 ### Plugin Root Resolution
 
