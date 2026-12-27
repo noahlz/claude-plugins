@@ -4,7 +4,7 @@ A collection of Claude Code [plugins](https://code.claude.com/docs/en/plugins) f
 
 ## Development Rules for Skills, Agents and Hooks
 
-- After creating or updating any agent, skill or reference file: use the `dev-workflow:tighten-for-llms` skill to make it concise, imperative, and LLM-friendly.
+- After creating or updating any agent, skill or reference file: use the `writing-tools:tighten-for-llms` skill to make it concise, imperative, and LLM-friendly.
 - Write scripts, not ad-hoc Bash commands. Keep shared scripts in `plugins/dev-workflow/lib/`.
 - Minimize external dependencies. Use pure Node.js/JavaScript. Do NOT add npm packages without user approval.
 - Do NOT preserve backwards compatibility when enhancing or refactoring.

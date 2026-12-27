@@ -14,7 +14,7 @@ Aggressively distill LLM-facing prose to imperative essentials.
 |------|---------|--------|
 | skill | `SKILL.md`, agent `.md` | 1–3 imperative sentences, plus the frontmatter `description` |
 | instruction | `CLAUDE.md`, references, rules, multi-section docs | Imperative bullets per `##` section |
-| skip | `README.md` | Use `/tighten-for-llms` instead |
+| skip | `README.md` | Use `/tighten-for-llms` (in `writing-tools`) instead |
 
 Default is dry-run. Pass `apply` to edit the file in place.
 

@@ -27,23 +27,13 @@ claude plugin install writing-tools@noahlz.github.io
 
 - Node.js 22+ (required for dev-workflow only)
 
-### Installation (Claude.ai Web)
+### Installation (claude.ai and Cowork)
 
-Several writing-oriented skills are available standalone for use on [claude.ai](https://claude.ai). Accounts must be Pro, Max, Team, or Enterprise plan with code execution enabled.
+1. Open [claude.ai/customize](https://claude.ai/customize) and select the **Plugins** tab.
+2. Choose **Add → Add marketplace → Add from a repository** and enter `noahlz/claude-plugins`.
+3. Install `writing-tools`. Most `dev-workflow` skills need a local git repository, so use that plugin in Claude Code.
 
-Available web-packaged skills:
-
-- [`de-llm`](./plugins/writing-tools/skills/de-llm/SKILL.md)
-- [`craft-linkedin-post`](./plugins/writing-tools/skills/craft-linkedin-post/SKILL.md) — bundles the `linkedin-reviewer` agent
-- [`tighten-for-llms`](./plugins/dev-workflow/skills/tighten-for-llms/SKILL.md)
-
-See [writing-tools](#writing-tools) and [dev-workflow](#dev-workflow) sections below for descriptions.
-
-To install:
-
-1. Download zip from the [latest release](https://github.com/noahlz/claude-plugins/releases/latest) page
-2. In Claude.ai, open **Settings → Capabilities** and choose **Upload skill**.
-3. Drag the skill ZIP file to **Upload skill**. The skill will now be available in your chats.
+See [Use plugins in Claude](https://support.claude.com/en/articles/13837440-use-plugins-in-claude) for plan and feature requirements.
 
 ## dev-workflow
 
@@ -57,15 +47,8 @@ Workflows for common development tasks.
 | [`view-cost-metrics`](./plugins/dev-workflow/skills/view-cost-metrics/SKILL.md) | Display the repository's cost metrics without creating a commit. | `/view-cost-metrics` |
 | [`check-claude-changelog`](./plugins/dev-workflow/skills/check-claude-changelog/SKILL.md) | Check Claude Code changelog for updates since your last commit, with relevance scoring. | `/check-claude-changelog [since <version>]` |
 | [`update-changelog`](./plugins/dev-workflow/skills/update-changelog/SKILL.md) | Inspect commits since last release and compose changelog entries matching your project's format. | `/update-changelog` |
-| [`tighten-for-llms`](./plugins/dev-workflow/skills/tighten-for-llms/SKILL.md) | Make skill, agent, reference, rule, or doc files more concise and LLM-friendly. | `/tighten-for-llms [file-path \| skill-name \| agent-name \| docs \| readme \| rules]` |
+| [`review-tests`](./plugins/dev-workflow/skills/review-tests/SKILL.md) | Review new or changed tests by breaking the code in a scratch copy and checking that the tests notice. | `/review-tests [file-path ...]` |
 | [`zero-shot`](./plugins/dev-workflow/skills/zero-shot/SKILL.md) | **Experimental.** Aggressively distill LLM-facing prose: skill files → 1–3 imperative sentences, instruction files → imperative bullets per section. | `/zero-shot [apply] [file-path \| skill-name \| agent-name \| rules]` |
-
-### Agents
-
-| Agent | Description |
-|-------|-------------|
-| [`react-code-reviewer`](./plugins/dev-workflow/agents/react-code-reviewer.md) | Reviews React/TypeScript code changes for quality, maintainability, and best practices. Reports findings by priority with concrete fixes. |
-| [`test-quality-reviewer`](./plugins/dev-workflow/agents/test-quality-reviewer.md) | Reviews written or modified tests for assertion quality, mock validity, and clean test structure. Reports findings by severity. |
 
 ## writing-tools
 
@@ -75,14 +58,9 @@ Writing and editing tools for content creation.
 
 | Skill | Description | Slash Command |
 |-------|-------------|---------------|
-| [`craft-linkedin-post`](./plugins/writing-tools/skills/craft-linkedin-post/SKILL.md) | Draft, review, and iterate a LinkedIn post from an outline. Uses the `linkedin-reviewer` agent. | `/craft-linkedin-post` |
+| [`craft-linkedin-post`](./plugins/writing-tools/skills/craft-linkedin-post/SKILL.md) | Draft, review, and iterate a LinkedIn post from an outline. | `/craft-linkedin-post` |
 | [`de-llm`](./plugins/writing-tools/skills/de-llm/SKILL.md) | Post-process prose to strip AI-telltale patterns: puffery, inline meta-commentary, unsourced evaluative claims. Derived from [Wikipedia: Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing). | `/de-llm [file-path]` |
-
-### Agents
-
-| Agent | Description |
-|-------|-------------|
-| [`linkedin-reviewer`](./plugins/writing-tools/agents/linkedin-reviewer.md) | Reviews a LinkedIn draft post for hook strength, clarity, mobile structure, authenticity, and engagement potential. |
+| [`tighten-for-llms`](./plugins/writing-tools/skills/tighten-for-llms/SKILL.md) | Make skill, agent, reference, rule, or doc files more concise and LLM-friendly. | `/tighten-for-llms [file-path \| skill-name \| agent-name \| docs \| readme \| rules]` |
 
 ## Development
 
@@ -129,9 +107,9 @@ Claude Code substitutes two variables in SKILL.md content at load time:
 | 3. Release | `npm run release` | Bumps versions, commits `Version X.Y.Z`, tags `vX.Y.Z` |
 | 4. Push | `git push --follow-tags` | `.release-it.json` sets `git.push: false`, so this is manual |
 
-**The changelog entry must land before the tag.** [`release-web-skills.yml`](./.github/workflows/release-web-skills.yml) extracts the GitHub release notes by matching a `# X.Y.Z` heading in `CHANGELOG.md` — a single `#`, version only, no `v` prefix. A missing or misspelled heading produces an empty release body.
+**The changelog entry must land before the tag.** [`release.yml`](./.github/workflows/release.yml) extracts the GitHub release notes by matching a `# X.Y.Z` heading in `CHANGELOG.md` — a single `#`, version only, no `v` prefix. A missing or misspelled heading produces an empty release body.
 
-Pushing a `v*` tag builds the claude.ai-uploadable ZIPs listed in [`scripts/build-web-skills/manifest.js`](./scripts/build-web-skills/manifest.js) and attaches them to the GitHub release. To dry-run that build without cutting a tag, dispatch the workflow manually — it uploads the zips as workflow artifacts instead.
+Pushing a `v*` tag creates the GitHub release.
 
 Version choice: a new skill, agent, or plugin is a minor bump; fixes and refinements to existing ones are a patch.
 
