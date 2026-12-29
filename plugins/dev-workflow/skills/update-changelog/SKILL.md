@@ -82,10 +82,10 @@ Assign each kept commit a category matching the detected format (e.g., Added / C
 
 **STEP_DESCRIPTION**: "Presenting proposed changelog entries"
 
-Show filtered entries grouped by category as plain text, matching the existing style. Do NOT repeat entries inside `AskUserQuestion` options.
+Group the filtered entries by category, matching the existing style. Start the `question` field of every `AskUserQuestion` call below with all of them, because the dialog can hide text shown before it. Do NOT put entries in the options.
 
 **If `NEEDS_NEW_VERSION = false`**, call `AskUserQuestion`:
-- Question: `"Latest entry is {{CHANGELOG_LATEST_VERSION}} (unreleased). Append or new section?"`
+- Question: the entries, then `"Latest entry is {{CHANGELOG_LATEST_VERSION}} (unreleased). Append or new section?"`
 - Options:
   - `Append` — `"Add bullets to {{CHANGELOG_LATEST_VERSION}}"`
   - `New section` — `"Create a new version section"`
@@ -93,7 +93,7 @@ Show filtered entries grouped by category as plain text, matching the existing s
 `Append` → skip to approval. `New section` → continue to version question.
 
 **If `NEEDS_NEW_VERSION = true`** (or user chose `New section`), call `AskUserQuestion`:
-- Question: `"Which version for the new section?"`
+- Question: the entries, then `"Which version for the new section?"`
 - Options:
   - `Major` — `"{{NEXT_MAJOR}}.0.0"`
   - `Minor` — `"{{MAJOR}}.{{NEXT_MINOR}}.0"`
@@ -103,7 +103,7 @@ Show filtered entries grouped by category as plain text, matching the existing s
 A free-text answer (the automatic "Other" option) → use it as the version string.
 
 **Final approval** — call `AskUserQuestion`:
-- Question: `"Approve these entries?"`
+- Question: the entries, then `"Approve these entries?"`
 - Options:
   - `Approve` — `"Write changelog as shown"`
   - `Revise` — `"Request changes in chat"`

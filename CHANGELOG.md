@@ -1,5 +1,15 @@
 # Changelog
 
+# 0.15.1
+- Added: `commit-with-costs` can commit and merge the branch into the default branch without a PR (#68)
+- Changed: costs are tracked per worktree instead of pooled per repository – a cost commit has one trailer each for the current worktree, the merged branch's worktree, the main checkout, and removed worktrees, if they have unrecorded usage (#67)
+- Changed: subagents dispatched from the main checkout count toward the worktree their prompt names by path (#67)
+- Changed: `view-cost-metrics` shows a table for each worktree with unrecorded usage (#67)
+- Changed: `commit-with-costs merge` fast-forwards when the branch ends with a cost commit, and asks whether to rebase or make a merge commit when the target has new commits (#68)
+- Changed: cost trailers have a new `worktree` field and no `method` field – don't use 0.15.0 or older in the same repository, because it reads any trailer as covering all worktrees (#67, #69)
+- Changed: `commit-with-costs` warns about actions that lose costs, such as squash-merging a branch that has a cost commit (#69)
+- Fixed: `update-changelog` shows the proposed entries inside its dialogs, which could hide them before
+
 # 0.15.0
 - Removed: `commit-only` and `preview-commit-message` skills – Claude Code's built-in commit behavior covers them (#57)
 - Removed: `merge-with-costs` skill – use `/commit-with-costs merge <branch>` instead (#58)
