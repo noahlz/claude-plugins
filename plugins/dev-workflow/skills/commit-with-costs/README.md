@@ -1,6 +1,6 @@
 # commit-with-costs
 
-Adds the repository's cost since the last cost commit to a git commit or merge commit, as a [Git trailer](https://git-scm.com/docs/git-interpret-trailers). Claude Code does the rest of the commit: staging, message and attribution. You approve the message first.
+Adds the cost since the last cost commit to a git commit or merge commit, tracked per worktree, as a [Git trailer](https://git-scm.com/docs/git-interpret-trailers). Claude Code does the rest of the commit: staging, message and attribution. You approve the message first.
 
 ## Usage
 
@@ -27,21 +27,23 @@ Requires Node.js 22+ and git 2.32+ (for `git commit --trailer`). The plugin inst
 ## Trailer Format
 
 ```
-Claude-Cost-Metrics: {"method":"inc","cost":[{"model":"...","cost":N.NN,"in":N,"out":N,"cacheWrites":"Nk","cacheReads":"Nk"}],"since":"<ISO timestamp>","sessionId":"..."}
+Claude-Cost-Metrics: {"method":"inc","cost":[{"model":"...","cost":N.NN,"in":N,"out":N,"cacheWrites":"Nk","cacheReads":"Nk"}],"since":"<ISO timestamp>","worktree":"...","sessionId":"..."}
 ```
+
+A commit has one trailer for each worktree it records.
 
 | `method` | Cost covers |
 |----------|-------------|
-| `inc` | Usage since the last commit with a cost trailer for this repository |
-| `cum` | All recorded usage. Used when no earlier commit has a matching trailer |
+| `inc` | The worktree's usage since the last commit with a cost trailer for it |
+| `cum` | All the worktree's recorded usage. Used when no earlier commit has a matching trailer |
 
-`since` is the date of that earlier commit. It is omitted for `cum`. Older merge commits may have the method `merge`, which means the same as `inc`.
+`since` is the date of that earlier commit. It is omitted for `cum`. `worktree` is the path relative to the main checkout, which is `.` itself. Trailers up to version 0.15.0 have no `worktree` and cover the whole repository, so every worktree counts from the latest of them or from its own. Older merge commits may have the method `merge`, which means the same as `inc`.
 
 ## Cost Method
 
-- **Scope:** every Claude Code session run in the repository, including its worktrees, not only the one making the commit.
+- **Scope:** every Claude Code session that worked in the worktree, not only the one making the commit. See [Worktrees](#worktrees).
 - **Session ID:** the main checkout's absolute path with every non-alphanumeric character replaced by `-`, e.g. `/Users/me/my-project` → `-Users-me-my-project`. Commits made in a worktree use the same ID.
-- **Start of the window:** the latest cost commit on any branch, local or remote. Commits without a cost trailer do not count.
+- **Start of the window:** the worktree's latest cost commit on any branch, local or remote. Commits without a cost trailer do not count.
 - **Subagents:** their usage is included, with duplicate entries removed.
 - **Failure:** if there is no usage to record, the script reports why and the commit does not run.
 
@@ -58,8 +60,22 @@ Trailers written up to version 0.14.3 are too low, by about 20% with 1-hour prom
 
 ### Worktrees
 
-Claude Code files a transcript under the directory its session runs in, and moves it when the session enters or leaves a worktree. The script therefore adds up the main checkout and all worktrees, and counts from one shared starting point, so no usage is missed or counted twice.
+Each worktree has its own cost, so you can work on several issues in parallel and see what each one cost. A message belongs to the worktree Claude was working in when it was sent, wherever the session started. Everything else belongs to the main checkout, including planning there and branches without a worktree.
 
-- With worktrees in parallel, the branch that commits first records the cost of both.
+| Cost commit in | Records |
+|----------------|---------|
+| A worktree | That worktree |
+| The main checkout | The main checkout and any removed worktrees with unrecorded usage |
+| The main checkout, merging a branch | The same, plus the branch's worktree |
+
+To get the total cost of an issue, add up all trailers with its `worktree`:
+
+```bash
+git log --format='%h %(trailers:key=Claude-Cost-Metrics)' | grep '"worktree":".claude/worktrees/my-issue"'
+```
+
+- A subagent with its own temporary worktree is recorded under that worktree, not the one that started it.
+- A new worktree with the name of a removed one continues its cost, including usage not recorded yet.
 - Usage from a removed worktree is found only if the worktree was under `.claude/worktrees/`. If you ran `claude` inside one elsewhere, make a cost commit before removing it.
 - Usage is lost once Claude Code deletes the transcripts, after 30 days by default.
+- Update the plugin everywhere you use it. Version 0.15.0 and older read any trailer as covering the whole repository.

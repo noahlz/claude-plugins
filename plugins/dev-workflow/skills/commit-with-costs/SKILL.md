@@ -1,6 +1,6 @@
 ---
 name: commit-with-costs
-description: Create a git commit or merge commit with a trailer for the repository's cost since the last cost commit. Use when the user asks to commit or merge with costs, or to track what a commit cost.
+description: Create a git commit or merge commit with a trailer for the cost since the last cost commit, tracked per worktree. Use when the user asks to commit or merge with costs, or to track what a commit cost.
 argument-hint: "[merge <branch>]"
 effort: low
 allowed-tools:
@@ -24,7 +24,7 @@ the `question` field so the user can see it. Options:
 
 Treat any other answer as revision instructions: redraft, then ask again.
 
-Once approved, add the repository's cost since the last cost commit to the `git commit` call:
+Once approved, add the cost since the last cost commit to the `git commit` call:
 
 ```bash
 COST=$(node "${CLAUDE_SKILL_DIR}/scripts/cost-trailer.js") && git commit ... --trailer "$COST" &&
@@ -33,7 +33,8 @@ COST=$(node "${CLAUDE_SKILL_DIR}/scripts/cost-trailer.js") && git commit ... --t
 
 If the script fails, show its error and don't commit without the trailer unless the user agrees.
 
-The script counts the main checkout and all its worktrees, so it gives the same result from any of them.
+Run the script in the checkout you commit in, because it records that worktree's cost. It can print several lines, one
+per worktree. Pass them all in the one `--trailer` argument.
 
 After the commit, show this summary in full, even if your output style is terse. Fill it from the `git log` output:
 
@@ -43,12 +44,12 @@ After the commit, show this summary in full, even if your output style is terse.
 
 📊 Project cost metrics:
    Project: {sessionId}
-   Cost since the last cost commit ({since}):
+   {worktree}, since the last cost commit ({since}):
       • {model}: ${cost} = {in} in + {cacheWrites} cacheWrites + {cacheReads} cacheReads + {out} out
 ```
 
-List every model. Leave out cache counts that are 0. If `method` is `cum`, write `Cost of all recorded usage:` instead
-of the "since" line.
+Repeat the worktree block for each trailer, and list every model. Write `Main checkout` for worktree `.`. Leave out cache
+counts that are 0. If `method` is `cum`, write `{worktree}, all recorded usage:` instead of the "since" line.
 
 ## Merging
 
@@ -60,7 +61,8 @@ When asked to merge with costs, repeat these steps for each branch. If no branch
 2. Resolve any conflicts. Show the user each resolution before staging it.
 3. Before committing, run any checks the project's instructions require on the merged tree. If one fails, leave the
    merge staged and tell the user.
-4. Commit as above, with the message `Merge <branch>`.
+4. Commit as above, with the message `Merge <branch>`. Run `cost-trailer.js <branch>` to also record the
+   cost of the branch's worktree.
 
 If the commit fails, leave the merge staged so that resolved conflicts survive, and tell the user it is still in
 progress.

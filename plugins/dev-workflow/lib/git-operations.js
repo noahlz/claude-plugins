@@ -46,27 +46,25 @@ const COMMIT_DELIMITER = '---COMMIT-END---';
 const COST_TRAILER_PREFIX = 'Claude-Cost-Metrics: ';
 
 /**
- * Get the ISO 8601 author date of the latest commit, on any ref, whose Claude-Cost-Metrics
- * trailer names the given sessionId.
+ * Cost trailers of the given session, on any ref.
  *
- * - Commits without a matching trailer are skipped: their costs were never recorded.
- * - Every ref counts, because worktrees and branches of a repository share one pool of usage.
- *   `--all` also covers remote branches (a merged PR not pulled yet) and detached worktrees.
- * - Dates are compared rather than taking the first match: a rebase puts older commits on top
- *   and keeps their author dates.
+ * - Every ref counts, because a worktree's cost commits may not be merged yet. `--all` also covers
+ *   remote branches (a merged PR not pulled yet) and detached worktrees.
+ * - A commit can hold several trailers: one per worktree, or those of the commits it squashed.
  *
  * --grep narrows the log to commits mentioning both the trailer and the quoted session id.
  * Quoting keeps "-Users-me-proj" from matching "-Users-me-proj--claude-worktrees-x". A grep hit
- * is only a candidate: the first trailer line must parse and carry this session.
+ * is only a candidate: a trailer line must parse and carry this session.
  *
  * @param {string} sessionId - The session ID to match (e.g. "-Users-foo-bar")
  * @param {Object} options - { cwd }
- * @returns {string|null} ISO 8601 date string, or null if no matching commit (or no commits) exist
- * @throws {Error} when git fails while reading history, so a failure can't pass for "no anchor"
+ * @returns {Array<{ date: string, worktree: string|null }>} date is the ISO 8601 author date.
+ *   worktree is null for trailers from before costs were split by worktree, which cover all of them.
+ * @throws {Error} when git fails while reading history, so a failure can't pass for "no cost commits"
  */
-export function getLastCostCommitDate(sessionId, options = {}) {
+export function listCostTrailers(sessionId, options = {}) {
   if (execGit(['rev-parse', '--verify', '--quiet', 'HEAD'], options).exitCode !== 0) {
-    return null;
+    return [];
   }
 
   const result = execGit([
@@ -80,35 +78,39 @@ export function getLastCostCommitDate(sessionId, options = {}) {
     throw new Error(`git log failed while looking for the last cost commit: ${result.stderr.trim()}`);
   }
 
-  let latest = null;
+  const found = [];
   for (const block of result.stdout.split(COMMIT_DELIMITER)) {
     const [date, ...message] = block.trim().split('\n');
-    // --grep matches anywhere in a line; a mid-line mention has no trailer line to read
-    const trailerLine = message.map(l => l.trim()).find(l => l.startsWith(COST_TRAILER_PREFIX));
-    if (!trailerLine) continue;
+    for (const line of message.map(l => l.trim())) {
+      // --grep matches anywhere in a line; a mid-line mention is not a trailer
+      if (!line.startsWith(COST_TRAILER_PREFIX)) continue;
 
-    let trailer;
-    try {
-      trailer = JSON.parse(trailerLine.slice(COST_TRAILER_PREFIX.length));
-    } catch {
-      continue;
-    }
-    // Compared as instants because author dates carry different timezone offsets
-    if (trailer?.sessionId === sessionId && (!latest || Date.parse(date) > Date.parse(latest))) {
-      latest = date;
+      let trailer;
+      try {
+        trailer = JSON.parse(line.slice(COST_TRAILER_PREFIX.length));
+      } catch {
+        continue;
+      }
+      if (trailer?.sessionId === sessionId) found.push({ date, worktree: trailer.worktree ?? null });
     }
   }
-  return latest;
+  return found;
 }
 
 /**
- * Absolute paths of the repository's worktrees, main worktree first.
+ * The repository's worktrees, main worktree first.
  * @param {Object} options - { cwd }
- * @returns {Array<string>} Empty outside a repository
+ * @returns {Array<{ path: string, branch: string|null, exists: boolean }>} Empty outside a repository.
+ *   exists is false when the directory was deleted without `git worktree remove`.
  */
-export function listWorktreePaths(options = {}) {
+export function listWorktrees(options = {}) {
   return execGit(['worktree', 'list', '--porcelain'], options).stdout
-    .split('\n')
-    .filter(line => line.startsWith('worktree '))
-    .map(line => line.slice('worktree '.length).trim());
+    .split('\n\n')
+    .map(block => block.split('\n'))
+    .filter(([first]) => first.startsWith('worktree '))
+    .map(([first, ...attributes]) => ({
+      path: first.slice('worktree '.length).trim(),
+      branch: attributes.find(line => line.startsWith('branch '))?.slice('branch refs/heads/'.length) ?? null,
+      exists: !attributes.some(line => line.startsWith('prunable'))
+    }));
 }

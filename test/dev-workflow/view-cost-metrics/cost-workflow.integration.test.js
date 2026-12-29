@@ -1,5 +1,6 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
+import { realpathSync } from 'node:fs';
 import { execGit, setupTestEnv, teardownTestEnv } from '../../lib/helpers.js';
 import { derivedSessionId, runCostScript, runCostTrailer, setupGitRepo, writeTranscript } from '../commit-with-costs/helpers.js';
 
@@ -32,7 +33,7 @@ describe('view-cost-metrics: cost-workflow.js', () => {
 
     assert.equal(report(), `Project: \`${derivedSessionId(testEnv)}\`
 
-**No cost commit yet: all recorded usage**
+**Main checkout: no cost commit yet, all recorded usage**
 
 | Model | Cost | In | Out | Cache writes | Cache reads |
 |---|--:|--:|--:|--:|--:|
@@ -47,7 +48,7 @@ describe('view-cost-metrics: cost-workflow.js', () => {
       use({ timestamp: PAST });
       costCommit();
       const text = report(input);
-      assert.match(text, /Since the last cost commit/);
+      assert.match(text, /Main checkout: since the last cost commit/);
       assert.doesNotMatch(text, /all recorded usage/);
     });
   }
@@ -59,14 +60,23 @@ describe('view-cost-metrics: cost-workflow.js', () => {
 
     const [, incremental, cumulative] = report(input).split('\n\n**');
 
-    assert.match(incremental, /^Since the last cost commit \(\d{4}-.*\*\*Total\*\* \| \*\*\$0\.25\*\*/s);
-    assert.match(cumulative, /^Extended: all recorded usage.*\*\*Total\*\* \| \*\*\$0\.75\*\*/s);
+    assert.match(incremental, /^Main checkout: since the last cost commit \(\d{4}-.*\*\*Total\*\* \| \*\*\$0\.25\*\*/s);
+    assert.match(cumulative, /^Extended: all recorded usage of the repository.*\*\*Total\*\* \| \*\*\$0\.75\*\*/s);
   });
 
   it('says so when there is no usage since the last cost commit', () => {
     use({ timestamp: PAST });
     costCommit();
-    assert.match(report(), /Since the last cost commit \(.*\)\*\*\n\nNo usage\./);
+    assert.match(report(), /since the last cost commit \(.*\)\*\*\n\nNo usage\./);
+  });
+
+  it('shows other worktrees with unrecorded usage', () => {
+    use({ timestamp: PAST }, { timestamp: PAST, cwd: `${realpathSync(testEnv.tmpDir)}/.claude/worktrees/a`, input: 250_000 });
+
+    const [, main, worktree] = report().split('\n\n**');
+
+    assert.match(main, /^Main checkout.*\$0\.50\*\*/s);
+    assert.match(worktree, /^Worktree `\.claude\/worktrees\/a`.*\$0\.25\*\*/s);
   });
 
   it('prints an error as text when there is no usage', () => {

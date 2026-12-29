@@ -57,7 +57,7 @@ function listTranscripts(sessionId) {
       .map(name => path.join(dir, name)));
 }
 
-/** @returns {{ key: string, model: string, timestamp: number, usage: object }|null} null when the line has no usage to count */
+/** @returns {{ key: string, model: string, timestamp: number, cwd: string, usage: object }|null} null when the line has no usage to count */
 function parseUsageLine(line) {
   // Most lines carry no usage, and parsing them is slow
   if (!line.includes('"usage"')) return null;
@@ -75,7 +75,7 @@ function parseUsageLine(line) {
   if (typeof usage?.input_tokens !== 'number' || typeof usage.output_tokens !== 'number') return null;
 
   // Without an ID, only an identical line counts as a copy
-  return { key: id ? `${id}:${entry.requestId}` : line, model, timestamp, usage };
+  return { key: id ? `${id}:${entry.requestId}` : line, model, timestamp, cwd: entry.cwd ?? '', usage };
 }
 
 /**
@@ -85,9 +85,12 @@ function parseUsageLine(line) {
  * is resumed or a subagent starts. Of a message's lines, this keeps:
  * - the usage with the most output tokens, since earlier lines can hold a partial count
  * - the earliest timestamp, so that a message never falls on both sides of a cost commit
+ * - the working directory at that time. Between equal times the choice is arbitrary, but it must not
+ *   depend on the order of the files, or the message could change worktree between cost commits
  *
  * @param {Array<string>} sessionIds
- * @returns {Array<{ model: string, timestamp: number, usage: object }>} usage as Claude Code logs it
+ * @returns {Array<{ model: string, timestamp: number, cwd: string, usage: object }>} usage as Claude Code logs it,
+ *   cwd is '' when the line has none
  */
 export function readMessages(sessionIds) {
   const messages = new Map();
@@ -103,7 +106,12 @@ export function readMessages(sessionIds) {
         messages.set(key, message);
         continue;
       }
-      seen.timestamp = Math.min(seen.timestamp, message.timestamp);
+      const isEarlier = message.timestamp < seen.timestamp
+        || (message.timestamp === seen.timestamp && message.cwd < seen.cwd);
+      if (isEarlier) {
+        seen.timestamp = message.timestamp;
+        seen.cwd = message.cwd;
+      }
       if (message.usage.output_tokens > seen.usage.output_tokens) seen.usage = message.usage;
     }
   }

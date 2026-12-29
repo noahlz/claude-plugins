@@ -1,9 +1,9 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { setupTestEnv, teardownTestEnv, execGit } from '../../lib/helpers.js';
-import { derivedSessionId, parseTrailer, runCostTrailer, setupGitRepo, stageFile, writeTranscript } from './helpers.js';
+import { addWorktree, derivedSessionId, parseTrailer, runCostTrailer, setupGitRepo, stageFile, writeTranscript } from './helpers.js';
 
 const PAST = '2026-01-01T00:00:00.000Z';
 
@@ -56,7 +56,18 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     const trailer = runCostTrailer(testEnv).stdout.trim();
     execGit(['commit', '--allow-empty', '-m', 'Add change', '--trailer', trailer], { cwd: testEnv.tmpDir });
 
-    assertFails(runCostTrailer(testEnv), /No valid usage found for \S+ since/);
+    assertFails(runCostTrailer(testEnv), /No valid usage found for \S+ in the main checkout since/);
+  });
+
+  it('prints a line for the merged branch\'s worktree, and git keeps both lines as trailers', () => {
+    const worktree = realpathSync(addWorktree(testEnv, 'feature'));
+    writeTranscript(testEnv, derivedSessionId(testEnv), [{ timestamp: PAST }, { timestamp: PAST, cwd: worktree }]);
+
+    const output = runCostTrailer(testEnv, { args: ['feature'] }).stdout.trim();
+    execGit(['commit', '--allow-empty', '-m', 'Merge feature', '--trailer', output], { cwd: testEnv.tmpDir });
+
+    assert.deepEqual(output.split('\n').map(line => parseTrailer(line).worktree), ['.', '.claude/worktrees/feature']);
+    assert.equal(execGit(['log', '-1', '--format=%(trailers)'], { cwd: testEnv.tmpDir }).stdout.trim(), output);
   });
 
   it('anchors the next run to a commit made with git commit --trailer', () => {

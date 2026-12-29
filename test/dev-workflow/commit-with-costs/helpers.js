@@ -97,14 +97,15 @@ export function writePriceCache(cacheHome, { fetchedAt = Date.now(), data = pric
  * Write a transcript for a session under the test's own Claude directory.
  * @param {Object} testEnv
  * @param {string} sessionId
- * @param {Array<{timestamp: string, model?: string, input?: number, output?: number, usage?: object}>} entries
+ * @param {Array<{timestamp: string, cwd?: string, model?: string, input?: number, output?: number, usage?: object}>} entries
  *   `usage` holds further usage fields. By default an entry costs $0.50.
  */
 export function writeTranscript(testEnv, sessionId, entries) {
   const dir = join(testEnv.tmpDir, '.claude', 'projects', sessionId);
   mkdirSync(dir, { recursive: true });
-  const lines = entries.map(({ timestamp, model = 'claude-test', input = 500_000, output = 0, usage = {} }, i) => JSON.stringify({
+  const lines = entries.map(({ timestamp, cwd = realpathSync(testEnv.tmpDir), model = 'claude-test', input = 500_000, output = 0, usage = {} }, i) => JSON.stringify({
     timestamp,
+    cwd,
     requestId: `req-${i}`,
     message: { id: `msg-${i}`, model, usage: { input_tokens: input, output_tokens: output, ...usage } }
   }));
@@ -112,12 +113,13 @@ export function writeTranscript(testEnv, sessionId, entries) {
 }
 
 /** Run a cost script against the test's own Claude directory and price cache, away from the real ones. */
-export function runCostScript(testEnv, skill, script, { cwd = testEnv.tmpDir, input = '' } = {}) {
+export function runCostScript(testEnv, skill, script, { cwd = testEnv.tmpDir, input = '', args = [] } = {}) {
   const cacheHome = join(testEnv.tmpDir, '.cache');
   writePriceCache(cacheHome);
   return execNodeScript(getPluginScriptPath('dev-workflow', skill, script), {
     cwd,
     input,
+    args,
     env: { CLAUDE_CONFIG_DIR: join(testEnv.tmpDir, '.claude'), XDG_CACHE_HOME: cacheHome, HOME: testEnv.tmpDir }
   });
 }

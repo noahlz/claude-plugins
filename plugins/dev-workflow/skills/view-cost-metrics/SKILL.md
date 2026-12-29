@@ -1,6 +1,6 @@
 ---
 name: view-cost-metrics
-description: Show what the repository has cost, since the last cost commit or, with `ext`, in total. Use when the user asks to see current costs, cost usage, or how much the session has cost so far.
+description: Show what each worktree of the repository has cost since its last cost commit and, with `ext`, the repository's total. Use when the user asks to see current costs, cost usage, or how much the session has cost so far.
 effort: low
 argument-hint: "[ext|full]"
 allowed-tools:

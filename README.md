@@ -43,8 +43,8 @@ Workflows for common development tasks.
 
 | Skill | Description | Slash Command |
 |-------|-------------|---------------|
-| [`commit-with-costs`](./plugins/dev-workflow/skills/commit-with-costs/SKILL.md) | Add the repository's cost since the last cost commit, worktrees included, to a commit or merge commit as a trailer. Claude Code does the rest. | `/commit-with-costs [merge <branch>]` |
-| [`view-cost-metrics`](./plugins/dev-workflow/skills/view-cost-metrics/SKILL.md) | Display the repository's cost metrics without creating a commit. | `/view-cost-metrics [ext]` |
+| [`commit-with-costs`](./plugins/dev-workflow/skills/commit-with-costs/SKILL.md) | Add the cost since the last cost commit, tracked per worktree, to a commit or merge commit as a trailer. Claude Code does the rest. | `/commit-with-costs [merge <branch>]` |
+| [`view-cost-metrics`](./plugins/dev-workflow/skills/view-cost-metrics/SKILL.md) | Display the cost of each worktree without creating a commit. | `/view-cost-metrics [ext]` |
 | [`check-claude-changelog`](./plugins/dev-workflow/skills/check-claude-changelog/SKILL.md) | Check Claude Code changelog for updates since your last commit, with relevance scoring. | `/check-claude-changelog [since <version>]` |
 | [`update-changelog`](./plugins/dev-workflow/skills/update-changelog/SKILL.md) | Inspect commits since last release and compose changelog entries matching your project's format. | `/update-changelog` |
 | [`review-tests`](./plugins/dev-workflow/skills/review-tests/SKILL.md) | Review new or changed tests by breaking the code in a scratch copy and checking that the tests notice. | `/review-tests [file-path ...]` |

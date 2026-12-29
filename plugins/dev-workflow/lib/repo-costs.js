@@ -1,76 +1,156 @@
-// Cost of a whole repository since its last cost commit.
+// Cost of each worktree of a repository since its last cost commit.
 //
 // Claude Code files a transcript under the directory a session runs in, and moves it when the session
-// enters or leaves a worktree. Tracking each directory separately therefore loses or repeats usage.
-// Instead a repository has one session ID (its main checkout's), one pool of usage (the main checkout
-// plus every worktree) and one starting point (the latest cost commit on any ref).
+// enters or leaves a worktree. The transcript's location therefore doesn't tell which worktree a
+// message belongs to. Instead all transcripts of the repository are read together, and each message
+// goes to the worktree that contains its working directory (`cwd`). The `gitBranch` next to it is
+// often out of date.
+//
+// Each worktree has its own starting point, so parallel worktrees don't record each other's usage.
+// To count everything exactly once, a message must always go to the same worktree, even after that
+// worktree is removed.
 
 import path from 'path';
 import { computeCosts } from './cost-computation.js';
-import { getLastCostCommitDate, getRepoRoot, listWorktreePaths } from './git-operations.js';
+import { getRepoRoot, listCostTrailers, listWorktrees } from './git-operations.js';
 import { loadPrices } from './pricing.js';
 import { listClaudeWorktreeSessions, pwdToSessionId, readMessages } from './transcripts.js';
 
+/** Name of the main checkout. Other worktrees are named by their path relative to it. */
+const MAIN_CHECKOUT = '.';
+
 /**
- * Session IDs that hold a repository's usage.
+ * A repository's worktrees and the session IDs that hold its usage.
  *
- * Existing worktrees come from git. Removed ones are found by name, which works only for worktrees
- * under `.claude/worktrees/`: any other path could belong to an unrelated repository.
+ * Existing worktrees come from git. Sessions of removed ones are found by name, which works only for
+ * worktrees under `.claude/worktrees/`: any other path could belong to an unrelated repository.
  *
  * @param {object} options - { cwd }
- * @returns {{ sessionId: string, sessionIds: string[] }} sessionId is the main checkout's, even inside
- *   a worktree, and comes first in sessionIds
+ * @returns {{ main: string, current: string, worktrees: Array<{ name: string, branch: string|null, exists: boolean }>,
+ *   sessionId: string, sessionIds: string[] }}
+ *   main is the main checkout's path and current the name of the worktree containing cwd. sessionId is
+ *   the main checkout's, even inside a worktree, and comes first in sessionIds.
  */
-export function resolveRepoSessions({ cwd = process.cwd() } = {}) {
-  const worktrees = listWorktreePaths({ cwd });
+export function resolveRepo({ cwd = process.cwd() } = {}) {
+  const listed = listWorktrees({ cwd });
   const root = getRepoRoot({ cwd }) ?? path.resolve(cwd);
   // In a submodule, git lists the main worktree as its git directory, so the root is not in the list
-  const main = worktrees.includes(root) ? worktrees[0] : root;
+  const main = listed.some(worktree => worktree.path === root) ? listed[0].path : root;
   const sessionId = pwdToSessionId(main);
+  const nameOf = (dir) => path.relative(main, dir) || MAIN_CHECKOUT;
 
   return {
+    main,
+    current: nameOf(root),
+    worktrees: listed.map(({ path: dir, ...rest }) => ({ name: nameOf(dir), ...rest })),
     sessionId,
     sessionIds: [...new Set([
       sessionId,
-      ...worktrees.map(pwdToSessionId),
+      ...listed.map(worktree => pwdToSessionId(worktree.path)),
       ...listClaudeWorktreeSessions(sessionId)
     ])]
   };
 }
 
 /**
- * Compute what the repository cost, in total and since its last cost commit.
- * @param {object} options - { cwd, deps }
- * @returns {Promise<{ sessionId: string, since: string|null, incremental: Array|null, cumulative: Array }>}
- *   Rows from computeCosts. `since` and `incremental` are null when there is no cost commit.
- *   `incremental` is empty when there is no usage since then.
+ * Build a function that names the worktree a directory belongs to.
+ *
+ * The innermost known worktree wins. A removed one is recognized by its `.claude/worktrees/<name>` path.
+ * Everything else, including directories outside the repository, belongs to the main checkout.
+ *
+ * @param {string} main - The main checkout's path
+ * @param {Array<string>} names - Known worktrees, including removed ones that have cost commits
+ * @returns {(dir: string) => string}
+ */
+function worktreeMatcher(main, names) {
+  const known = [...new Set(names)]
+    .filter(name => name !== MAIN_CHECKOUT)
+    .map(name => ({ name, dir: path.resolve(main, name) }))
+    .sort((a, b) => b.dir.length - a.dir.length);
+  const claudeWorktrees = path.join(main, '.claude', 'worktrees') + path.sep;
+
+  return (dir) => {
+    const match = known.find(worktree => dir === worktree.dir || dir.startsWith(worktree.dir + path.sep));
+    if (match) return match.name;
+    if (!dir.startsWith(claudeWorktrees)) return MAIN_CHECKOUT;
+    const [name] = dir.slice(claudeWorktrees.length).split(path.sep);
+    return name ? path.join('.claude', 'worktrees', name) : MAIN_CHECKOUT;
+  };
+}
+
+/** Date of the latest trailer that covers the worktree, or null. */
+function lastCostCommitDate(trailers, name) {
+  return trailers
+    .filter(({ worktree }) => worktree === null || worktree === name)
+    // Compared as instants because author dates carry different timezone offsets, and not by position
+    // in the log because a rebase puts older commits on top
+    .reduce((latest, { date }) => (!latest || Date.parse(date) > Date.parse(latest) ? date : latest), null);
+}
+
+/**
+ * Compute what each worktree cost since its last cost commit, and the repository in total.
+ *
+ * @param {object} options - { cwd, mergedBranch, deps } mergedBranch is the branch being merged, if any
+ * @returns {Promise<{ sessionId: string, unrecorded: Array<{ worktree: string, since: string|null, cost: Array, next: boolean }>,
+ *   cumulative: Array }>}
+ *   `cost` and `cumulative` are rows from computeCosts. `since` is null when no cost commit covers the
+ *   worktree, and `cost` is then all its usage. `next` marks what a cost commit in cwd records: the current
+ *   worktree, the merged branch's and, in the main checkout, removed ones, which can't commit themselves.
+ *   The current worktree comes first and is always listed. Others are listed only if they have usage.
  * @throws {Error} when costs can't be computed or there is no usage at all
  */
-export async function computeRepoCosts({ cwd = process.cwd(), deps = {} } = {}) {
-  const ops = { getLastCostCommitDate, readMessages, loadPrices, ...deps };
-  const { sessionId, sessionIds } = resolveRepoSessions({ cwd });
+export async function computeRepoCosts({ cwd = process.cwd(), mergedBranch, deps = {} } = {}) {
+  const ops = { listCostTrailers, readMessages, loadPrices, ...deps };
+  const { main, current, worktrees, sessionId, sessionIds } = resolveRepo({ cwd });
 
-  const since = ops.getLastCostCommitDate(sessionId, { cwd });
+  const trailers = ops.listCostTrailers(sessionId, { cwd });
   const messages = ops.readMessages(sessionIds);
   if (messages.length > 0) await ops.loadPrices(messages.map(({ model }) => model));
 
   const cumulative = computeCosts(messages, null);
   if (cumulative.length === 0) throw new Error(`No valid usage found for ${sessionId}`);
 
-  return { sessionId, since, incremental: since ? computeCosts(messages, since) : null, cumulative };
+  const worktreeOf = worktreeMatcher(main, [
+    ...worktrees.map(({ name }) => name),
+    ...trailers.map(({ worktree }) => worktree).filter(name => name !== null)
+  ]);
+  const byWorktree = Map.groupBy(messages, ({ cwd: dir }) => worktreeOf(dir));
+
+  const existing = new Set(worktrees.filter(({ exists }) => exists).map(({ name }) => name));
+  const merged = mergedBranch && worktrees.find(({ branch }) => branch === mergedBranch)?.name;
+  const isNext = (name) => name === current || name === merged
+    || (current === MAIN_CHECKOUT && name !== MAIN_CHECKOUT && !existing.has(name));
+
+  const unrecorded = [...new Set([current, ...[...byWorktree.keys()].sort()])]
+    .map(name => {
+      const since = lastCostCommitDate(trailers, name);
+      return { worktree: name, since, cost: computeCosts(byWorktree.get(name) ?? [], since), next: isNext(name) };
+    })
+    .filter(({ worktree, cost }) => worktree === current || cost.length > 0);
+
+  return { sessionId, unrecorded, cumulative };
 }
 
 /**
- * Format the cost trailer line, without a trailing newline.
- * Covers usage since the last cost commit, or all usage (method `cum`, no `since`) when there is none.
+ * Format the cost trailers of the next cost commit, one line per worktree, without a trailing newline.
+ * A trailer covers usage since the worktree's last cost commit, or all its usage (method `cum`, no
+ * `since`) when there is none.
  * @param {object} repoCosts - From computeRepoCosts
  * @returns {string}
- * @throws {Error} when there is no usage since the last cost commit
+ * @throws {Error} when there is no usage to record
  */
-export function formatCostTrailer({ sessionId, since, incremental, cumulative }) {
-  if (!since) return trailerLine({ method: 'cum', cost: cumulative, sessionId });
-  if (incremental.length === 0) throw new Error(`No valid usage found for ${sessionId} since ${since}`);
-  return trailerLine({ method: 'inc', cost: incremental, since, sessionId });
-}
+export function formatCostTrailers({ sessionId, unrecorded }) {
+  const recorded = unrecorded.filter(({ next, cost }) => next && cost.length > 0);
+  if (recorded.length === 0) {
+    const [{ worktree, since }] = unrecorded;
+    const place = worktree === MAIN_CHECKOUT ? 'the main checkout' : `worktree ${worktree}`;
+    throw new Error(`No valid usage found for ${sessionId} in ${place}${since ? ` since ${since}` : ''}`);
+  }
 
-const trailerLine = (trailer) => `Claude-Cost-Metrics: ${JSON.stringify(trailer)}`;
+  return recorded
+    .map(({ worktree, since, cost }) => JSON.stringify(
+      since ? { method: 'inc', cost, since, worktree, sessionId } : { method: 'cum', cost, worktree, sessionId }
+    ))
+    .map(json => `Claude-Cost-Metrics: ${json}`)
+    .join('\n');
+}

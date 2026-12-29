@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Prints the repository's costs since the last cost commit as Markdown.
+// Prints the cost of each worktree since its last cost commit as Markdown.
 // `ext`, `extended` or `full` on stdin adds all recorded usage. SKILL.md passes the user's text through a quoted
 // heredoc, because quotes in it would break a command-line argument.
 // Always exits 0 and prints errors as text: SKILL.md injects the output, and a non-zero exit would
@@ -29,16 +29,18 @@ function costTable(rows) {
   ].join('\n');
 }
 
-function formatReport({ sessionId, since, incremental, cumulative }, { extended }) {
-  const sections = since
-    ? [
-        `**Since the last cost commit (${since})**`,
-        incremental.length > 0 ? costTable(incremental) : 'No usage.',
-        ...(extended ? [`**Extended: all recorded usage**`, costTable(cumulative)] : [])
-      ]
-    // The next cost commit would record all of it, so it is shown without `ext` too
-    : [`**No cost commit yet: all recorded usage**`, costTable(cumulative)];
-  return [`Project: \`${sessionId}\``, ...sections].join('\n\n');
+function formatWorktree({ worktree, since, cost }) {
+  const place = worktree === '.' ? 'Main checkout' : `Worktree \`${worktree}\``;
+  const window = since ? `since the last cost commit (${since})` : 'no cost commit yet, all recorded usage';
+  return [`**${place}: ${window}**`, cost.length > 0 ? costTable(cost) : 'No usage.'];
+}
+
+function formatReport({ sessionId, unrecorded, cumulative }, { extended }) {
+  return [
+    `Project: \`${sessionId}\``,
+    ...unrecorded.flatMap(formatWorktree),
+    ...(extended ? ['**Extended: all recorded usage of the repository**', costTable(cumulative)] : [])
+  ].join('\n\n');
 }
 
 try {

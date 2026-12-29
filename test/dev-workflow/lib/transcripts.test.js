@@ -97,8 +97,8 @@ describe('lib: transcripts.js sessions', () => {
     const EARLY = '2026-03-05T10:00:00Z';
     const LATE = '2026-03-05T11:00:00Z';
 
-    const line = ({ id = 'msg-1', requestId = 'req-1', model = 'claude-test', timestamp = EARLY, out = 5 } = {}) =>
-      JSON.stringify({ timestamp, requestId, message: { id, model, usage: { input_tokens: 1, output_tokens: out } } });
+    const line = ({ id = 'msg-1', requestId = 'req-1', model = 'claude-test', timestamp = EARLY, out = 5, cwd = '/repo' } = {}) =>
+      JSON.stringify({ timestamp, cwd, requestId, message: { id, model, usage: { input_tokens: 1, output_tokens: out } } });
 
     /** Write a transcript at `file`, relative to the projects directory. */
     const write = (file, ...lines) => {
@@ -119,7 +119,7 @@ describe('lib: transcripts.js sessions', () => {
         it(`counts a message ${name} once, with its highest output count and earliest time (${order})`, () => {
           lay(...lines);
           assert.deepEqual(readMessages(['-a', '-b']), [
-            { model: 'claude-test', timestamp: Date.parse(EARLY), usage: { input_tokens: 1, output_tokens: 90 } }
+            { model: 'claude-test', timestamp: Date.parse(EARLY), cwd: '/repo', usage: { input_tokens: 1, output_tokens: 90 } }
           ]);
         });
       }
@@ -130,6 +130,18 @@ describe('lib: transcripts.js sessions', () => {
       const [{ timestamp, usage }] = readMessages(['-a']);
       assert.deepEqual([timestamp, usage.output_tokens], [Date.parse(EARLY), 90]);
     });
+
+    const copies = {
+      'the earliest copy': [{ cwd: '/z', timestamp: EARLY }, { cwd: '/a', timestamp: LATE }, '/z'],
+      'the same copy in any order when times are equal': [{ cwd: '/b' }, { cwd: '/a' }, '/a']
+    };
+    for (const [name, [first, second, expected]] of Object.entries(copies)) {
+      it(`takes the working directory from ${name}`, () => {
+        write('-a/1.jsonl', line(first), line(second));
+        write('-b/1.jsonl', line(second), line(first));
+        assert.deepEqual(['-a', '-b'].map(id => readMessages([id])[0].cwd), [expected, expected]);
+      });
+    }
 
     it('counts messages with different request IDs separately', () => {
       write('-a/1.jsonl', line({ requestId: 'req-1' }), line({ requestId: 'req-2' }));
