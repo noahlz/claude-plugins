@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 
-// Prints the repository's cost since its last cost commit as one `Claude-Cost-Metrics: {...}` line
-// for `git commit --trailer`.
+// Usage: cost-trailer.js [merged-branch]
+//
+// Prints the cost since the last cost commit as `Claude-Cost-Metrics: {...}` lines for
+// `git commit --trailer`, which accepts several lines in one argument. There is one line per worktree:
+// the current one, the merged branch's, the main checkout and removed ones.
 // On failure: reason on stderr, nothing on stdout, exit 1, so `COST=$(...) && git commit` stops.
 
-import { computeRepoCosts, formatCostTrailer } from '../../../lib/repo-costs.js';
+import { computeRepoCosts, formatCostTrailers } from '../../../lib/repo-costs.js';
 
 try {
-  console.log(formatCostTrailer(await computeRepoCosts()));
+  console.log(formatCostTrailers(await computeRepoCosts({ mergedBranch: process.argv[2] })));
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

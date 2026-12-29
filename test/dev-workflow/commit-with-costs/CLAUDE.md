@@ -4,4 +4,4 @@ Helpers in [`./helpers.js`](./helpers.js). Integration tests use `setupGitRepo(t
 
 ## Trailer Formats
 
-The [skill README](../../../plugins/dev-workflow/skills/commit-with-costs/README.md#trailer-format) documents the current format. Git history also has older ones: method `incremental`, method `merge`, or no `method`. `getLastCostCommitDate` accepts any of them whose `sessionId` matches, and reads no other field. Commits from before the skills pooled worktrees may name a worktree's session.
+The [skill README](../../../plugins/dev-workflow/skills/commit-with-costs/README.md#trailer-format) documents the current format. Git history also has older ones: method `incremental`, method `merge`, or no `method`. `listCostTrailers` accepts any of them whose `sessionId` matches, and otherwise reads only `worktree`. Trailers without `worktree` (0.15.0 and older) cover the whole repository. Commits from before 0.15.0 may name a worktree's session.

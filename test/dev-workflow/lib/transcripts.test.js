@@ -97,8 +97,8 @@ describe('lib: transcripts.js sessions', () => {
     const EARLY = '2026-03-05T10:00:00Z';
     const LATE = '2026-03-05T11:00:00Z';
 
-    const line = ({ id = 'msg-1', requestId = 'req-1', model = 'claude-test', timestamp = EARLY, out = 5 } = {}) =>
-      JSON.stringify({ timestamp, requestId, message: { id, model, usage: { input_tokens: 1, output_tokens: out } } });
+    const line = ({ id = 'msg-1', requestId = 'req-1', model = 'claude-test', timestamp = EARLY, out = 5, cwd = '/repo' } = {}) =>
+      JSON.stringify({ timestamp, cwd, requestId, message: { id, model, usage: { input_tokens: 1, output_tokens: out } } });
 
     /** Write a transcript at `file`, relative to the projects directory. */
     const write = (file, ...lines) => {
@@ -119,7 +119,7 @@ describe('lib: transcripts.js sessions', () => {
         it(`counts a message ${name} once, with its highest output count and earliest time (${order})`, () => {
           lay(...lines);
           assert.deepEqual(readMessages(['-a', '-b']), [
-            { model: 'claude-test', timestamp: Date.parse(EARLY), usage: { input_tokens: 1, output_tokens: 90 } }
+            { model: 'claude-test', timestamp: Date.parse(EARLY), cwd: '/repo', prompt: '', usage: { input_tokens: 1, output_tokens: 90 } }
           ]);
         });
       }
@@ -131,6 +131,18 @@ describe('lib: transcripts.js sessions', () => {
       assert.deepEqual([timestamp, usage.output_tokens], [Date.parse(EARLY), 90]);
     });
 
+    const copies = {
+      'the earliest copy': [{ cwd: '/z', timestamp: EARLY }, { cwd: '/a', timestamp: LATE }, '/z'],
+      'the same copy in any order when times are equal': [{ cwd: '/b' }, { cwd: '/a' }, '/a']
+    };
+    for (const [name, [first, second, expected]] of Object.entries(copies)) {
+      it(`takes the working directory from ${name}`, () => {
+        write('-a/1.jsonl', line(first), line(second));
+        write('-b/1.jsonl', line(second), line(first));
+        assert.deepEqual(['-a', '-b'].map(id => readMessages([id])[0].cwd), [expected, expected]);
+      });
+    }
+
     it('counts messages with different request IDs separately', () => {
       write('-a/1.jsonl', line({ requestId: 'req-1' }), line({ requestId: 'req-2' }));
       assert.deepEqual(outputs('-a'), [5, 5]);
@@ -139,6 +151,29 @@ describe('lib: transcripts.js sessions', () => {
     it('includes subagent transcripts', () => {
       write('-a/uuid/subagents/agent-1.jsonl', line());
       assert.deepEqual(outputs('-a'), [5]);
+    });
+
+    const user = (content) => JSON.stringify({ type: 'user', message: { content } });
+    const prompts = {
+      'text': [user('Work in a'), 'Work in a'],
+      'content blocks': [user([{ type: 'text', text: 'Work' }, { type: 'text', text: 'in a' }]), 'Work\nin a']
+    };
+    for (const [name, [entry, expected]] of Object.entries(prompts)) {
+      it(`returns the first user message of a subagent as its prompt (${name})`, () => {
+        write('-a/uuid/subagents/agent-1.jsonl', '{"type":"attachment"}', entry, line(), user('Later'));
+        assert.equal(readMessages(['-a'])[0].prompt, expected);
+      });
+    }
+
+    it('has no prompt outside subagents', () => {
+      write('-a/1.jsonl', user('Work in a'), line());
+      assert.equal(readMessages(['-a'])[0].prompt, '');
+    });
+
+    it('has no prompt for a message copied from the parent conversation', () => {
+      write('-a/uuid/subagents/agent-1.jsonl', user('Work in a'), line());
+      write('-a/uuid.jsonl', line());
+      assert.equal(readMessages(['-a'])[0].prompt, '');
     });
 
     it('reads only the given sessions', () => {

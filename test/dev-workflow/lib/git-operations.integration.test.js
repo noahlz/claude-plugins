@@ -11,9 +11,9 @@ import {
   execGit
 } from './helpers.js';
 import {
-  getLastCostCommitDate,
   getRepoRoot,
-  listWorktreePaths
+  listCostTrailers,
+  listWorktrees
 } from '../../../plugins/dev-workflow/lib/git-operations.js';
 
 const commit = (message, { cwd }) => execGit(['commit', '-m', message], { cwd });
@@ -37,70 +37,49 @@ describe('lib/git-operations: integration tests', () => {
     teardownTestEnv(testEnv);
   });
 
-  describe("getLastCostCommitDate", () => {
+  describe('listCostTrailers', () => {
     // Session IDs are path-derived with a leading dash, e.g. /Users/test/project → -Users-test-project
     const SESSION = '-Users-test-project';
     const OTHER_SESSION = '-Users-other-project';
+
+    const datesOf = (sessionId, options) => listCostTrailers(sessionId, options).map(({ date }) => date);
 
     function makeTrailer(sessionId, costs = [{ model: 'claude-sonnet-4-6', in: 10, out: 5, cost: 0.10 }]) {
       return `Co-Authored-By: Claude Code <noreply@anthropic.com>\nClaude-Cost-Metrics: ${JSON.stringify({ sessionId, cost: costs })}`;
     }
 
-    it('returns ISO 8601 date of most recent commit with matching sessionId', () => {
-      stageFile(testEnv, 'file1.txt');
-      commit(`Add file\n\n${makeTrailer(SESSION)}`, { cwd: testEnv.tmpDir });
+    const headDate = () => execGit(['log', '-1', '--format=%aI'], { cwd: testEnv.tmpDir }).stdout.trim();
 
-      const result = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-      assert.ok(typeof result === 'string', 'Should return a string');
-      // Full ISO 8601 datetime with timezone, as produced by git %aI format.
-      // Accepts both 'Z' (UTC, as seen in CI) and '±HH:MM' offset (local timezone).
-      assert.match(result, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2}|Z)$/, 'Should be full ISO 8601 datetime with timezone');
+    it('returns the ISO 8601 author date of a commit with a matching sessionId', () => {
+      commitFile('file1.txt', `Add file\n\n${makeTrailer(SESSION)}`);
+
+      assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), [headDate()]);
     });
 
-    it('skips commits without cost trailer and returns date of older matching commit', () => {
-      stageFile(testEnv, 'file1.txt');
-      commit(`First\n\n${makeTrailer(SESSION)}`, { cwd: testEnv.tmpDir });
+    it('skips commits without a trailer and those of other sessions', () => {
+      commitFile('file1.txt', `Session A\n\n${makeTrailer(SESSION)}`);
+      const date = headDate();
+      commitFile('file2.txt', 'Ad-hoc commit without trailer');
+      commitFile('file3.txt', `Session B\n\n${makeTrailer(OTHER_SESSION)}`);
 
-      const dateAfterFirst = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-
-      stageFile(testEnv, 'file2.txt');
-      commit('Ad-hoc commit without trailer', { cwd: testEnv.tmpDir });
-
-      const result = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-      assert.equal(result, dateAfterFirst, 'Should return date of older trailered commit, not the ad-hoc one');
+      assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), [date]);
     });
 
-    it('skips commits with a different sessionId and returns date of matching commit', () => {
-      stageFile(testEnv, 'file1.txt');
-      commit(`Session A commit\n\n${makeTrailer(SESSION)}`, { cwd: testEnv.tmpDir });
+    it('returns the worktree of each trailer in a commit, and null for a trailer without one', () => {
+      const lines = [{ sessionId: SESSION, worktree: '.' }, { sessionId: SESSION, worktree: 'a' }, { sessionId: SESSION }]
+        .map(trailer => `Claude-Cost-Metrics: ${JSON.stringify(trailer)}`);
+      commitFile('file1.txt', `Merge a\n\n${lines.join('\n')}`);
 
-      const dateAfterSessionA = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-
-      stageFile(testEnv, 'file2.txt');
-      commit(`Session B commit\n\n${makeTrailer(OTHER_SESSION)}`, { cwd: testEnv.tmpDir });
-
-      const result = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-      assert.equal(result, dateAfterSessionA, 'Should ignore commits from other session IDs');
-
-      // Verify the inverse: OTHER_SESSION finds its own commit
-      // Capture Session B's date directly — don't use notEqual, since git timestamps have
-      // 1-second precision and both commits may land in the same second in a fast test env
-      const sessionBLog = execGit(['log', '-1', '--format=%aI'], { cwd: testEnv.tmpDir });
-      const sessionBDate = sessionBLog.stdout.trim();
-
-      const resultOther = getLastCostCommitDate(OTHER_SESSION, { cwd: testEnv.tmpDir });
-      assert.ok(resultOther !== null, 'OTHER_SESSION should find its commit');
-      assert.equal(resultOther, sessionBDate, 'OTHER_SESSION should return its own commit date');
+      const found = listCostTrailers(SESSION, { cwd: testEnv.tmpDir });
+      assert.deepEqual(found.map(({ worktree }) => worktree), ['.', 'a', null]);
     });
 
-    it('returns null when no commits have a matching trailer', () => {
-      const result = getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir });
-      assert.equal(result, null, 'Should return null when no matching trailer found');
+    it('is empty when no commits have a matching trailer', () => {
+      assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), []);
     });
 
-    it('returns null when cwd is not a git repo', () => {
-      const result = getLastCostCommitDate(SESSION, { cwd: '/tmp' });
-      assert.equal(result, null, 'Should return null for non-git directory');
+    it('is empty outside a repository', () => {
+      assert.deepEqual(datesOf(SESSION, { cwd: '/tmp' }), []);
     });
 
     function commitFile(filename, message) {
@@ -112,26 +91,26 @@ describe('lib/git-operations: integration tests', () => {
       // The session ID gets the commit past --grep, so the parser sees it
       commitFile('file1.txt', `Truncated\n\nClaude-Cost-Metrics: {"sessionId":"${SESSION}"`);
 
-      assert.equal(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }), null);
+      assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), []);
     });
 
     it('finds the anchor when full git log output exceeds 1 MiB', () => {
       commitFile('huge.txt', `Huge message\n\n${'x'.repeat(1100000)}`);
       commitFile('file1.txt', `Anchored\n\n${makeTrailer(SESSION)}`);
-      const headDate = execGit(['log', '-1', '--format=%aI'], { cwd: testEnv.tmpDir }).stdout.trim();
 
-      assert.equal(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }), headDate);
+      assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), [headDate()]);
     });
 
-    it('ignores commits that mention the session after another session\'s trailer', () => {
-      commitFile('file1.txt', `Anchored\n\n${makeTrailer(SESSION)}`);
-      const anchorDate = execGit(['log', '-1', '--format=%aI'], { cwd: testEnv.tmpDir }).stdout.trim();
+    it('finds this session\'s trailer after another session\'s, as in a squashed commit', () => {
+      commitFile('squash.txt', `Squash\n\n${makeTrailer(OTHER_SESSION)}\n${makeTrailer(SESSION).split('\n')[1]}`);
 
-      // Squash-style messages: another session's trailer comes first, so only that one counts
-      const squashed = `${makeTrailer(OTHER_SESSION)}\n${makeTrailer(SESSION).split('\n')[1]}`;
-      commitFile('squash.txt', `Squash\n\n${squashed}`);
+      assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), [headDate()]);
+    });
 
-      assert.equal(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }), anchorDate);
+    it('ignores a trailer quoted in the middle of a line', () => {
+      commitFile('file1.txt', `Quote\n\nSee ${makeTrailer(SESSION).split('\n')[1]}`);
+
+      assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), []);
     });
 
     describe('across refs', () => {
@@ -146,28 +125,14 @@ describe('lib/git-operations: integration tests', () => {
         stageFile(testEnv, filename);
         git('commit', '-q', `--date=${date}`, '-m', `${filename}\n\n${makeTrailer(sessionId)}`);
       };
-      const anchorTime = () => Date.parse(getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }));
-
-      it('returns the latest author date when an older commit is on top', () => {
-        costCommitAt('late.txt', LATE);
-        costCommitAt('early.txt', EARLY);
-
-        assert.equal(anchorTime(), Date.parse(LATE));
-      });
-
-      it('compares author dates as instants, not as text', () => {
-        costCommitAt('later.txt', '2026-01-05T09:00:00-05:00');
-        costCommitAt('earlier.txt', '2026-01-05T10:00:00+00:00');
-
-        assert.equal(anchorTime(), Date.parse('2026-01-05T14:00:00Z'));
-      });
+      const times = () => datesOf(SESSION, { cwd: testEnv.tmpDir }).map(date => Date.parse(date));
 
       it('finds a cost commit on another local branch', () => {
         git('switch', '-qc', 'feature');
         costCommitAt('a.txt', LATE);
         git('switch', '-q', 'main');
 
-        assert.equal(anchorTime(), Date.parse(LATE));
+        assert.deepEqual(times(), [Date.parse(LATE)]);
       });
 
       it('finds a cost commit that only a remote branch still has', () => {
@@ -177,32 +142,32 @@ describe('lib/git-operations: integration tests', () => {
         git('switch', '-q', 'main');
         git('branch', '-D', 'feature');
 
-        assert.equal(anchorTime(), Date.parse(LATE));
+        assert.deepEqual(times(), [Date.parse(LATE)]);
       });
 
       it('does not match a worktree session whose ID extends this one', () => {
         costCommitAt('project.txt', EARLY);
         costCommitAt('worktree.txt', LATE, `${SESSION}--claude-worktrees-x`);
 
-        assert.equal(anchorTime(), Date.parse(EARLY));
+        assert.deepEqual(times(), [Date.parse(EARLY)]);
       });
     });
 
-    it('returns null in a repository with no commits', () => {
+    it('is empty in a repository with no commits', () => {
       const emptyRepo = join(testEnv.tmpDir, 'empty');
       mkdirSync(emptyRepo);
       execGit(['init', '-q'], { cwd: emptyRepo });
 
-      assert.equal(getLastCostCommitDate(SESSION, { cwd: emptyRepo }), null);
+      assert.deepEqual(datesOf(SESSION, { cwd: emptyRepo }), []);
     });
 
-    it('throws instead of returning null when git cannot walk the history', () => {
+    it('throws instead of returning nothing when git cannot walk the history', () => {
       commitFile('file1.txt', 'Parent');
       const parent = execGit(['rev-parse', 'HEAD'], { cwd: testEnv.tmpDir }).stdout.trim();
       commitFile('file2.txt', `Child\n\n${makeTrailer(OTHER_SESSION)}`);
       rmSync(join(testEnv.tmpDir, '.git', 'objects', parent.slice(0, 2), parent.slice(2)), { force: true });
 
-      assert.throws(() => getLastCostCommitDate(SESSION, { cwd: testEnv.tmpDir }), /git log failed/);
+      assert.throws(() => listCostTrailers(SESSION, { cwd: testEnv.tmpDir }), /git log failed/);
     });
   });
 });
@@ -229,14 +194,27 @@ describe('lib/git-operations: worktrees', () => {
     });
   });
 
-  describe('listWorktreePaths', () => {
+  describe('listWorktrees', () => {
     it('lists the main worktree first, also from inside a linked one', () => {
       const worktree = addWorktree(testEnv, 'feature-a');
-      assert.deepEqual(listWorktreePaths({ cwd: worktree }), [realpathSync(cwd), realpathSync(worktree)]);
+      assert.deepEqual(listWorktrees({ cwd: worktree }), [
+        { path: realpathSync(cwd), branch: 'main', exists: true },
+        { path: realpathSync(worktree), branch: 'feature-a', exists: true }
+      ]);
+    });
+
+    it('has no branch for a detached worktree', () => {
+      execGit(['switch', '-q', '--detach'], { cwd: addWorktree(testEnv, 'feature-a') });
+      assert.equal(listWorktrees({ cwd })[1].branch, null);
+    });
+
+    it('marks a worktree whose directory was deleted', () => {
+      rmSync(addWorktree(testEnv, 'feature-a'), { recursive: true });
+      assert.deepEqual(listWorktrees({ cwd }).map(({ exists }) => exists), [true, false]);
     });
 
     it('is empty outside a repository', () => {
-      assert.deepEqual(listWorktreePaths({ cwd: '/' }), []);
+      assert.deepEqual(listWorktrees({ cwd: '/' }), []);
     });
   });
 });

@@ -13,14 +13,15 @@ Or ask Claude: "how much has this session cost?", "show me the cost", "current c
 
 ## Report
 
-Cost and token counts by model. `ext` (or `extended`, `full`) adds a second table:
+Cost and token counts by model. `ext` (or `extended`, `full`) adds the last table:
 
 | Table | Covers |
 |-------|--------|
-| Since the last cost commit | What the next `/commit-with-costs` would record |
-| All recorded usage (`ext`) | Every transcript Claude Code still has, 30 days by default. Also shown when there is no cost commit yet |
+| Current worktree, or the main checkout | Usage since its last cost commit, or all its usage if it has none |
+| Each other worktree with unrecorded usage | The same |
+| All recorded usage (`ext`) | Every transcript Claude Code still has for the repository, 30 days by default |
 
-Costs cover the whole repository, worktrees included. See [commit-with-costs](../commit-with-costs/README.md#cost-method) for how they are calculated.
+See [commit-with-costs](../commit-with-costs/README.md#cost-method) for how costs are calculated, and [which worktrees](../commit-with-costs/README.md#worktrees) a cost commit records.
 
 ## Requirements
 
