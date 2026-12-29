@@ -60,13 +60,24 @@ Trailers written up to version 0.14.3 are too low, by about 20% with 1-hour prom
 
 ### Worktrees
 
-Each worktree has its own cost, so you can work on several issues in parallel and see what each one cost. A message belongs to the worktree Claude was working in when it was sent, wherever the session started. Everything else belongs to the main checkout, including planning there and branches without a worktree.
+Each worktree has its own cost, so you can work on several issues in parallel and see what each one cost.
 
-| Cost commit in | Records |
-|----------------|---------|
-| A worktree | That worktree |
-| The main checkout | The main checkout and any removed worktrees with unrecorded usage |
-| The main checkout, merging a branch | The same, plus the branch's worktree |
+| Usage | Belongs to |
+|-------|------------|
+| Sent while working in a worktree, wherever the session started | That worktree |
+| From a subagent working in the main checkout, whose prompt names one worktree by path | That worktree |
+| Everything else, including planning in the main checkout and branches without a worktree | The main checkout |
+
+When you dispatch subagents from the main checkout, put the worktree's path in each prompt, e.g. `.claude/worktrees/my-issue`. Otherwise their usage can end up under the main checkout.
+
+A cost commit has a separate trailer for each of these with unrecorded usage:
+
+- the worktree it is made in
+- the worktree of the branch being merged
+- the main checkout
+- removed worktrees
+
+Other worktrees are left for their own cost commits.
 
 To get the total cost of an issue, add up all trailers with its `worktree`:
 
@@ -75,6 +86,7 @@ git log --format='%h %(trailers:key=Claude-Cost-Metrics)' | grep '"worktree":".c
 ```
 
 - A subagent with its own temporary worktree is recorded under that worktree, not the one that started it.
+- If two worktrees commit at the same time, both can record the main checkout's usage. Their trailers for `.` then have the same `since`.
 - A new worktree with the name of a removed one continues its cost, including usage not recorded yet.
 - Usage from a removed worktree is found only if the worktree was under `.claude/worktrees/`. If you ran `claude` inside one elsewhere, make a cost commit before removing it.
 - Usage is lost once Claude Code deletes the transcripts, after 30 days by default.

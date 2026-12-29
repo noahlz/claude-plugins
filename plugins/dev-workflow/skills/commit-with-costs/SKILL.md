@@ -34,7 +34,7 @@ COST=$(node "${CLAUDE_SKILL_DIR}/scripts/cost-trailer.js") && git commit ... --t
 If the script fails, show its error and don't commit without the trailer unless the user agrees.
 
 Run the script in the checkout you commit in, because it records that worktree's cost. It can print several lines, one
-per worktree. Pass them all in the one `--trailer` argument.
+per worktree, including the main checkout. Pass them all in the one `--trailer` argument.
 
 After the commit, show this summary in full, even if your output style is terse. Fill it from the `git log` output:
 

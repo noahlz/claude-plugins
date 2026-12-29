@@ -119,7 +119,7 @@ describe('lib: transcripts.js sessions', () => {
         it(`counts a message ${name} once, with its highest output count and earliest time (${order})`, () => {
           lay(...lines);
           assert.deepEqual(readMessages(['-a', '-b']), [
-            { model: 'claude-test', timestamp: Date.parse(EARLY), cwd: '/repo', usage: { input_tokens: 1, output_tokens: 90 } }
+            { model: 'claude-test', timestamp: Date.parse(EARLY), cwd: '/repo', prompt: '', usage: { input_tokens: 1, output_tokens: 90 } }
           ]);
         });
       }
@@ -151,6 +151,29 @@ describe('lib: transcripts.js sessions', () => {
     it('includes subagent transcripts', () => {
       write('-a/uuid/subagents/agent-1.jsonl', line());
       assert.deepEqual(outputs('-a'), [5]);
+    });
+
+    const user = (content) => JSON.stringify({ type: 'user', message: { content } });
+    const prompts = {
+      'text': [user('Work in a'), 'Work in a'],
+      'content blocks': [user([{ type: 'text', text: 'Work' }, { type: 'text', text: 'in a' }]), 'Work\nin a']
+    };
+    for (const [name, [entry, expected]] of Object.entries(prompts)) {
+      it(`returns the first user message of a subagent as its prompt (${name})`, () => {
+        write('-a/uuid/subagents/agent-1.jsonl', '{"type":"attachment"}', entry, line(), user('Later'));
+        assert.equal(readMessages(['-a'])[0].prompt, expected);
+      });
+    }
+
+    it('has no prompt outside subagents', () => {
+      write('-a/1.jsonl', user('Work in a'), line());
+      assert.equal(readMessages(['-a'])[0].prompt, '');
+    });
+
+    it('has no prompt for a message copied from the parent conversation', () => {
+      write('-a/uuid/subagents/agent-1.jsonl', user('Work in a'), line());
+      write('-a/uuid.jsonl', line());
+      assert.equal(readMessages(['-a'])[0].prompt, '');
     });
 
     it('reads only the given sessions', () => {

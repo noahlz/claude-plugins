@@ -2,7 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { appendFileSync, copyFileSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setupTestEnv, teardownTestEnv, setupGitRepo, writePriceCache } from './helpers.js';
 import { parseTrailer } from '../commit-with-costs/helpers.js';
 import { pwdToSessionId } from '../../../plugins/dev-workflow/lib/transcripts.js';
@@ -52,6 +52,15 @@ class Workspace {
   /** Record usage in `cwd` by a session of the main checkout, which is where most worktree usage is filed. */
   useIn(cwd, tokens) {
     this.use(tokens, this.repo, 'main', cwd);
+  }
+
+  /** Record usage by a subagent of the main checkout that was dispatched with `prompt`. */
+  dispatch(prompt, tokens, cwd = this.repo) {
+    const agent = join('main', 'subagents', `agent-${this.count + 1}`);
+    const file = this.transcript(this.repo, agent);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify({ type: 'user', message: { content: prompt } }) + '\n');
+    this.use(tokens, this.repo, agent, cwd);
   }
 
   /** What EnterWorktree and ExitWorktree do to the transcript. */
@@ -287,13 +296,13 @@ describe('lib: repo-costs.js', () => {
       [a, b] = [ws.addWorktree('a'), ws.addWorktree('b')];
     });
 
-    it('records only the current worktree in a worktree', async () => {
+    it('records the current worktree, the main checkout and removed worktrees in a worktree', async () => {
       ws.use(1);
       ws.useIn(a, 1000);
       ws.useIn(join(ws.repo, '.claude', 'worktrees', 'removed'), 30);
       ws.useIn(b, 500);
       await ws.costCommit(b);
-      assert.deepEqual(ws.recordedByWorktree('b'), { [B]: 500 });
+      assert.deepEqual(ws.recordedByWorktree('b'), { '.': 1, '.claude/worktrees/removed': 30, [B]: 500 });
     });
 
     it('records the main checkout and the merged worktree separately in a merge', async () => {
@@ -316,6 +325,54 @@ describe('lib: repo-costs.js', () => {
       ws.use(70);
       await ws.costCommit();
       assert.deepEqual(ws.recordedByWorktree('serial'), { '.': 70 });
+    });
+
+    it('records the main checkout once when worktrees are only fast-forwarded', async () => {
+      ws.use(1);
+      ws.useIn(a, 1000);
+      await ws.costCommit(a);
+      ws.git(['merge', '-q', '--ff-only', 'a']);
+      ws.git(['reset', '-q', '--hard', 'main'], b);
+      ws.use(2);
+      ws.useIn(b, 500);
+      await ws.costCommit(b);
+      ws.git(['merge', '-q', '--ff-only', 'b']);
+      assert.deepEqual(ws.recordedByWorktree(), { '.': 3, [A]: 1000, [B]: 500 });
+    });
+
+    it('splits subagents dispatched from the main checkout to several worktrees', async () => {
+      ws.use(1);
+      ws.dispatch(`Work in ${a}.`, 1000);
+      ws.dispatch(`Work in ${b}.`, 500);
+      await ws.costMergeOf('a', a);
+      await ws.costMergeOf('b', b);
+      assert.deepEqual(ws.recordedByWorktree(), { '.': 1, [A]: 1000, [B]: 500 });
+    });
+
+    const prompts = {
+      'an absolute path at the end of a sentence': [() => `Work in ${a}.`, A],
+      'a file in the worktree, in backticks': [() => `Fix \`${a}/src/x.js\``, A],
+      'a relative path': [() => 'cd .claude/worktrees/a && npm test', A],
+      'one worktree twice': [() => `Work in ${a}. Run tests in ${a}/test`, A],
+      'a removed worktree': [() => 'Work in .claude/worktrees/gone', '.claude/worktrees/gone'],
+      'a worktree outside .claude/worktrees': [() => `Work in ${ws.addWorktree('c', join(ws.repo, 'trees', 'c'))}`, 'trees/c'],
+      'several worktrees': [() => `Compare ${a} and ${b}`, '.'],
+      'no worktree': [() => `Read ${ws.repo}/README.md`, '.'],
+      'another repository\'s worktree by relative path': [() => 'Read ../other/.claude/worktrees/a/x.js', '.'],
+      'another repository\'s worktree': [() => 'Read /other/.claude/worktrees/a/x.js', '.']
+    };
+    for (const [name, [prompt, expected]] of Object.entries(prompts)) {
+      it(`assigns a subagent whose prompt names ${name} to ${expected}`, async () => {
+        ws.dispatch(prompt(), 10);
+        const { unrecorded } = await computeRepoCosts({ cwd: ws.repo });
+        assert.deepEqual(unrecorded.filter(({ cost }) => cost.length > 0).map(({ worktree }) => worktree), [expected]);
+      });
+    }
+
+    it('prefers a subagent\'s working directory over its prompt', async () => {
+      ws.dispatch(`Compare with ${b}`, 10, a);
+      const { unrecorded } = await computeRepoCosts({ cwd: a });
+      assert.deepEqual(unrecorded.map(({ worktree }) => worktree), [A]);
     });
 
     it('starts every worktree at a trailer from before the split', async () => {

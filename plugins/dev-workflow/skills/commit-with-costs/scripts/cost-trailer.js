@@ -4,7 +4,7 @@
 //
 // Prints the cost since the last cost commit as `Claude-Cost-Metrics: {...}` lines for
 // `git commit --trailer`, which accepts several lines in one argument. There is one line per worktree:
-// the current one, the merged branch's and, in the main checkout, removed ones.
+// the current one, the merged branch's, the main checkout and removed ones.
 // On failure: reason on stderr, nothing on stdout, exit 1, so `COST=$(...) && git commit` stops.
 
 import { computeRepoCosts, formatCostTrailers } from '../../../lib/repo-costs.js';

@@ -6,10 +6,14 @@
 // goes to the worktree that contains its working directory (`cwd`). The `gitBranch` next to it is
 // often out of date.
 //
+// A subagent dispatched from the main checkout to work in a worktree often keeps the main checkout as its
+// `cwd` and reaches the worktree by path. Its messages go to the worktree its dispatch prompt names.
+//
 // Each worktree has its own starting point, so parallel worktrees don't record each other's usage.
 // To count everything exactly once, a message must always go to the same worktree, even after that
 // worktree is removed.
 
+import os from 'os';
 import path from 'path';
 import { computeCosts } from './cost-computation.js';
 import { getRepoRoot, listCostTrailers, listWorktrees } from './git-operations.js';
@@ -78,6 +82,32 @@ function worktreeMatcher(main, names) {
   };
 }
 
+/**
+ * Name the worktree a message belongs to.
+ *
+ * The prompt counts only when it names exactly one worktree. With several, such as a comparison, there
+ * is no telling them apart. It is fixed when the subagent starts, unlike the files the subagent opens,
+ * so its messages can't change worktree between cost commits.
+ *
+ * @param {{ cwd: string, prompt: string }} message - From readMessages
+ * @param {string} main - The main checkout's path
+ * @param {(dir: string) => string} worktreeOf - From worktreeMatcher
+ * @returns {string}
+ */
+function messageWorktree({ cwd, prompt }, main, worktreeOf) {
+  const name = worktreeOf(cwd);
+  if (name !== MAIN_CHECKOUT || !prompt) return name;
+
+  // Shortened to `./` first, because the main checkout's path may contain spaces
+  const text = prompt.replaceAll('~/', `${os.homedir()}/`).replaceAll(`${main}/`, './');
+  // Paths starting with `/`, `./` or `.claude/worktrees/`, and not in the middle of another path
+  const paths = text.match(/(?<![\w./-])(?:\.?\/|\.claude\/worktrees\/)[\w.+@/-]+/g) ?? [];
+  const named = new Set(paths
+    .map(match => worktreeOf(path.resolve(main, match.replace(/[./]+$/, '')))) // the end of a sentence
+    .filter(candidate => candidate !== MAIN_CHECKOUT));
+  return named.size === 1 ? [...named][0] : MAIN_CHECKOUT;
+}
+
 /** Date of the latest trailer that covers the worktree, or null. */
 function lastCostCommitDate(trailers, name) {
   return trailers
@@ -95,7 +125,8 @@ function lastCostCommitDate(trailers, name) {
  *   cumulative: Array }>}
  *   `cost` and `cumulative` are rows from computeCosts. `since` is null when no cost commit covers the
  *   worktree, and `cost` is then all its usage. `next` marks what a cost commit in cwd records: the current
- *   worktree, the merged branch's and, in the main checkout, removed ones, which can't commit themselves.
+ *   worktree, the merged branch's, the main checkout and removed ones. The last two are recorded by any cost
+ *   commit, because there may never be one in the main checkout: fast-forward merges don't make a commit.
  *   The current worktree comes first and is always listed. Others are listed only if they have usage.
  * @throws {Error} when costs can't be computed or there is no usage at all
  */
@@ -114,12 +145,11 @@ export async function computeRepoCosts({ cwd = process.cwd(), mergedBranch, deps
     ...worktrees.map(({ name }) => name),
     ...trailers.map(({ worktree }) => worktree).filter(name => name !== null)
   ]);
-  const byWorktree = Map.groupBy(messages, ({ cwd: dir }) => worktreeOf(dir));
+  const byWorktree = Map.groupBy(messages, message => messageWorktree(message, main, worktreeOf));
 
   const existing = new Set(worktrees.filter(({ exists }) => exists).map(({ name }) => name));
   const merged = mergedBranch && worktrees.find(({ branch }) => branch === mergedBranch)?.name;
-  const isNext = (name) => name === current || name === merged
-    || (current === MAIN_CHECKOUT && name !== MAIN_CHECKOUT && !existing.has(name));
+  const isNext = (name) => name === current || name === merged || name === MAIN_CHECKOUT || !existing.has(name);
 
   const unrecorded = [...new Set([current, ...[...byWorktree.keys()].sort()])]
     .map(name => {

@@ -57,6 +57,29 @@ function listTranscripts(sessionId) {
       .map(name => path.join(dir, name)));
 }
 
+/**
+ * The prompt a subagent was dispatched with: the first user message of its transcript.
+ * @param {string} file
+ * @param {Array<string>} lines
+ * @returns {string} '' for a transcript that isn't a subagent's
+ */
+function dispatchPrompt(file, lines) {
+  if (!file.split(path.sep).includes('subagents')) return '';
+
+  for (const line of lines) {
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (entry?.type !== 'user') continue;
+    const content = entry.message?.content ?? '';
+    return typeof content === 'string' ? content : content.map(block => block.text ?? '').join('\n');
+  }
+  return '';
+}
+
 /** @returns {{ key: string, model: string, timestamp: number, cwd: string, usage: object }|null} null when the line has no usage to count */
 function parseUsageLine(line) {
   // Most lines carry no usage, and parsing them is slow
@@ -78,6 +101,13 @@ function parseUsageLine(line) {
   return { key: id ? `${id}:${entry.requestId}` : line, model, timestamp, cwd: entry.cwd ?? '', usage };
 }
 
+/** Whether `a` rather than its copy `b` tells when and where the message was sent. */
+function isOriginal(a, b) {
+  if (a.timestamp !== b.timestamp) return a.timestamp < b.timestamp;
+  if (a.prompt !== b.prompt) return a.prompt < b.prompt; // '' sorts first
+  return a.cwd < b.cwd;
+}
+
 /**
  * Read the usage of every message in the given sessions, each message once.
  *
@@ -85,32 +115,36 @@ function parseUsageLine(line) {
  * is resumed or a subagent starts. Of a message's lines, this keeps:
  * - the usage with the most output tokens, since earlier lines can hold a partial count
  * - the earliest timestamp, so that a message never falls on both sides of a cost commit
- * - the working directory at that time. Between equal times the choice is arbitrary, but it must not
- *   depend on the order of the files, or the message could change worktree between cost commits
+ * - the working directory and dispatch prompt at that time. Between equal times, a copy outside a
+ *   subagent's transcript wins, since that is where the message was sent. The choice must not depend on
+ *   the order of the files, or the message could change worktree between cost commits
  *
  * @param {Array<string>} sessionIds
- * @returns {Array<{ model: string, timestamp: number, cwd: string, usage: object }>} usage as Claude Code logs it,
- *   cwd is '' when the line has none
+ * @returns {Array<{ model: string, timestamp: number, cwd: string, prompt: string, usage: object }>}
+ *   usage as Claude Code logs it. cwd is '' when the line has none. prompt is what the subagent that sent
+ *   the message was dispatched with, or '' outside subagents.
  */
 export function readMessages(sessionIds) {
   const messages = new Map();
 
   for (const file of sessionIds.flatMap(listTranscripts)) {
-    for (const line of fs.readFileSync(file, 'utf-8').split('\n')) {
+    const lines = fs.readFileSync(file, 'utf-8').split('\n');
+    const prompt = dispatchPrompt(file, lines);
+    for (const line of lines) {
       const parsed = parseUsageLine(line);
       if (!parsed) continue;
 
-      const { key, ...message } = parsed;
+      const { key, ...rest } = parsed;
+      const message = { ...rest, prompt };
       const seen = messages.get(key);
       if (!seen) {
         messages.set(key, message);
         continue;
       }
-      const isEarlier = message.timestamp < seen.timestamp
-        || (message.timestamp === seen.timestamp && message.cwd < seen.cwd);
-      if (isEarlier) {
+      if (isOriginal(message, seen)) {
         seen.timestamp = message.timestamp;
         seen.cwd = message.cwd;
+        seen.prompt = message.prompt;
       }
       if (message.usage.output_tokens > seen.usage.output_tokens) seen.usage = message.usage;
     }
