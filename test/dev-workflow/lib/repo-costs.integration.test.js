@@ -358,7 +358,7 @@ describe('lib: repo-costs.js', () => {
       'a worktree outside .claude/worktrees': [() => `Work in ${ws.addWorktree('c', join(ws.repo, 'trees', 'c'))}`, 'trees/c'],
       'several worktrees': [() => `Compare ${a} and ${b}`, '.'],
       'no worktree': [() => `Read ${ws.repo}/README.md`, '.'],
-      'another repository\'s worktree by relative path': [() => 'Read ../other/.claude/worktrees/a/x.js', '.'],
+      'a worktree of the parent directory': [() => 'Read ../.claude/worktrees/a/x.js', '.'],
       'another repository\'s worktree': [() => 'Read /other/.claude/worktrees/a/x.js', '.']
     };
     for (const [name, [prompt, expected]] of Object.entries(prompts)) {
