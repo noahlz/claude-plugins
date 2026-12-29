@@ -1,6 +1,6 @@
 ---
 name: commit-with-costs
-description: Create a git commit or merge commit with a trailer for the cost since the last cost commit, tracked per worktree. Use when the user asks to commit or merge with costs, or to track what a commit cost.
+description: Create a git commit, and optionally merge its branch, with a trailer for the cost since the last cost commit, tracked per worktree. Use when the user asks to commit or merge with costs, or to track what a commit cost.
 argument-hint: "[merge <branch>]"
 effort: low
 allowed-tools:
@@ -18,6 +18,9 @@ Before running `git commit`, get the message approved with AskUserQuestion. Put 
 the `question` field so the user can see it. Options:
 
 - **Commit**: use the message as shown.
+- **Commit and merge**: commit, then merge the branch as described under Merging. Offer it only on a branch other than
+  the default one, and not for a merge commit or a branch you know has an open PR. If the user already asked for both,
+  offer it first.
 - **More details**: add a body explaining what changed and why, then ask again. Once the message has a body, offer
   **Shorter** instead.
 - **Cancel**: stop without committing. For a merge, run `git merge --abort`.
@@ -53,16 +56,34 @@ counts that are 0. If `method` is `cum`, write `{worktree}, all recorded usage:`
 
 ## Merging
 
-When asked to merge with costs, repeat these steps for each branch. If no branch was named, show
-`git branch --no-merged` and ask which to merge.
+Use this section when asked to merge with costs, or when the user chose **Commit and merge**. Repeat it for each branch.
+If no branch was named, show `git branch --no-merged` and ask which to merge. Merge into the default branch unless the
+user names another.
 
-1. Run `git merge --no-ff --no-commit <branch>` in the checkout of the branch being merged into. Stop if there is
-   nothing to merge.
+Run the merge in the checkout that has the target branch, which `git worktree list` shows. If none has it, run
+`git switch <target>` in the main checkout.
+
+If the branch's last commit has a `Claude-Cost-Metrics` trailer, run `git merge --ff-only <branch>`: the costs come along
+with the commit. Otherwise a fast-forward would record no costs, so make a merge commit.
+
+If git can't fast-forward because the target has new commits, ask with AskUserQuestion. If it refuses for another reason,
+such as uncommitted changes in the target checkout, show the error and stop.
+
+- **Rebase**: run `git rebase <target>` in the branch's checkout, run the checks the project's instructions require, then
+  fast-forward. Trailers survive a rebase. Show the user each conflict resolution before continuing.
+- **Merge commit**: make one, as below.
+- **Cancel**: leave the branch unmerged.
+
+After a fast-forward, tell the user which commits were merged. Don't delete the branch or push unless asked.
+
+### Merge commit
+
+1. Run `git merge --no-ff --no-commit <branch>`. Stop if there is nothing to merge.
 2. Resolve any conflicts. Show the user each resolution before staging it.
 3. Before committing, run any checks the project's instructions require on the merged tree. If one fails, leave the
    merge staged and tell the user.
-4. Commit as above, with the message `Merge <branch>`. Run `cost-trailer.js <branch>` to also record the
-   cost of the branch's worktree.
+4. Commit as above, with the message `Merge <branch>`. Run `cost-trailer.js <branch>` to also record the cost of the
+   branch's worktree. If it finds no usage, commit without the trailer and say so.
 
 If the commit fails, leave the merge staged so that resolved conflicts survive, and tell the user it is still in
 progress.
