@@ -1,6 +1,6 @@
 # commit-with-costs
 
-Adds the cost since the last cost commit to a git commit or merge commit, tracked per worktree, as a [Git trailer](https://git-scm.com/docs/git-interpret-trailers). Claude Code does the rest of the commit: staging, message and attribution. You approve the message first.
+Adds the cost since the last cost commit to a git commit, tracked per worktree, as a [Git trailer](https://git-scm.com/docs/git-interpret-trailers). Claude Code does the rest of the commit: staging, message and attribution. You approve the message first. It can also merge the branch without a PR.
 
 ## Usage
 
@@ -9,20 +9,29 @@ Adds the cost since the last cost commit to a git commit or merge commit, tracke
 /commit-with-costs merge my-branch
 ```
 
-Or tell Claude: "commit with costs" or "merge my-branch with costs". The message is one line unless you ask for more, e.g. "commit with costs, detailed message". A plain "commit" does not record costs.
+Or tell Claude: "commit with costs", "commit and merge with costs" or "merge my-branch with costs". The message is one line unless you ask for more, e.g. "commit with costs, detailed message". A plain "commit" does not record costs.
 
 Before committing, the skill shows the message and asks what to do:
 
 | Option | Result |
 |--------|--------|
 | Commit | Commits with the message as shown |
+| Commit and merge | Commits, then merges the branch into the default branch. Offered on other branches, unless Claude knows of an open PR |
 | More details | Adds a body, then asks again. Becomes "Shorter" once there is a body |
 | Cancel | Stops without committing, and aborts a merge |
 | Other | Type your own changes. The message is redrafted, then you are asked again |
 
-Merges always create a merge commit (`--no-ff`). If the commit itself fails, for example in a hook, the merge stays staged.
-
 Requires Node.js 22+ and git 2.32+ (for `git commit --trailer`). The plugin installs [genai-prices](https://github.com/pydantic/genai-prices), which calculates the costs.
+
+### Merging
+
+| Branch | Merge |
+|--------|-------|
+| Ends with a cost commit | Fast-forward, so no second commit is needed. The costs come along with the commit |
+| Ends with a commit without costs | Merge commit that records them |
+| Can't fast-forward because the target has new commits, e.g. from a parallel worktree | You choose between a rebase and a merge commit |
+
+Usage after the last cost commit, such as the merge itself, goes into a later cost commit. If a merge commit itself fails, for example in a hook, the merge stays staged.
 
 ## Trailer Format
 
