@@ -163,8 +163,8 @@ export async function computeRepoCosts({ cwd = process.cwd(), mergedBranch, deps
 
 /**
  * Format the cost trailers of the next cost commit, one line per worktree, without a trailing newline.
- * A trailer covers usage since the worktree's last cost commit, or all its usage (method `cum`, no
- * `since`) when there is none.
+ * A trailer covers usage since the worktree's last cost commit. Without one, it covers all the worktree's
+ * usage and has no `since`.
  * @param {object} repoCosts - From computeRepoCosts
  * @returns {string}
  * @throws {Error} when there is no usage to record
@@ -178,9 +178,8 @@ export function formatCostTrailers({ sessionId, unrecorded }) {
   }
 
   return recorded
-    .map(({ worktree, since, cost }) => JSON.stringify(
-      since ? { method: 'inc', cost, since, worktree, sessionId } : { method: 'cum', cost, worktree, sessionId }
-    ))
+    // JSON.stringify leaves out undefined values
+    .map(({ worktree, since, cost }) => JSON.stringify({ cost, since: since ?? undefined, worktree, sessionId }))
     .map(json => `Claude-Cost-Metrics: ${json}`)
     .join('\n');
 }

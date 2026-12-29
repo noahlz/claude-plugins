@@ -77,7 +77,7 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     writeTranscript(testEnv, sessionId, [{ timestamp: PAST }]);
 
     const first = runCostTrailer(testEnv).stdout.trim();
-    assert.equal(parseTrailer(first).method, 'cum');
+    assert.equal(parseTrailer(first).since, undefined);
 
     stageFile(testEnv, 'change.txt');
     const commit = execGit(['commit', '-m', `Add change\n\n${attribution}`, '--trailer', first], { cwd });
@@ -90,7 +90,6 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     writeTranscript(testEnv, sessionId, [{ timestamp: PAST }, { timestamp: later, input: 250_000 }]);
 
     const next = parseTrailer(runCostTrailer(testEnv).stdout);
-    assert.equal(next.method, 'inc');
     assert.equal(next.since, execGit(['log', '-1', '--format=%aI'], { cwd }).stdout.trim());
     assert.equal(next.cost[0].cost, 0.25);
   });

@@ -14,6 +14,9 @@ A collection of Claude Code [plugins](https://code.claude.com/docs/en/plugins) f
 
 The `dev-workflow` cost skills (`commit-with-costs`, `view-cost-metrics`) read Claude Code's transcripts and price them with [`@pydantic/genai-prices`](https://github.com/pydantic/genai-prices). Only `plugins/dev-workflow/lib/pricing.js` may import it.
 
+- Before changing how usage is counted or assigned to worktrees, read the header of `plugins/dev-workflow/lib/repo-costs.js` and [Worktrees](./plugins/dev-workflow/skills/commit-with-costs/README.md#worktrees).
+- When dispatching a subagent to an existing worktree, put that worktree's path in the prompt, and no other worktree's. Otherwise its cost may be recorded under the main checkout.
+
 ## Versioning
 
 `release-it` handles version bumps. Do NOT edit version numbers in `marketplace.json`.

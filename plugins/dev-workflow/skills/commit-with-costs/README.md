@@ -36,17 +36,14 @@ Usage after the last cost commit, such as the merge itself, goes into a later co
 ## Trailer Format
 
 ```
-Claude-Cost-Metrics: {"method":"inc","cost":[{"model":"...","cost":N.NN,"in":N,"out":N,"cacheWrites":"Nk","cacheReads":"Nk"}],"since":"<ISO timestamp>","worktree":"...","sessionId":"..."}
+Claude-Cost-Metrics: {"cost":[{"model":"...","cost":N.NN,"in":N,"out":N,"cacheWrites":"Nk","cacheReads":"Nk"}],"since":"<ISO timestamp>","worktree":"...","sessionId":"..."}
 ```
 
 A commit has one trailer for each worktree it records.
 
-| `method` | Cost covers |
-|----------|-------------|
-| `inc` | The worktree's usage since the last commit with a cost trailer for it |
-| `cum` | All the worktree's recorded usage. Used when no earlier commit has a matching trailer |
+The cost covers the worktree's usage since its last cost commit, whose date is `since`. The first cost commit has none to count from, so it covers all the worktree's usage still in the transcripts and leaves out `since`.
 
-`since` is the date of that earlier commit. It is omitted for `cum`. `worktree` is the path relative to the main checkout, which is `.` itself. Trailers up to version 0.15.0 have no `worktree` and cover the whole repository, so every worktree counts from the latest of them or from its own. Older merge commits may have the method `merge`, which means the same as `inc`.
+`worktree` is the path relative to the main checkout, which is `.` itself. Trailers up to version 0.15.0 have no `worktree` and cover the whole repository, so every worktree counts from the latest of them or from its own. Older trailers may also have a `method`, which can be ignored.
 
 ## Cost Method
 
@@ -95,8 +92,15 @@ git log --format='%h %(trailers:key=Claude-Cost-Metrics)' | grep '"worktree":".c
 ```
 
 - A subagent with its own temporary worktree is recorded under that worktree, not the one that started it.
-- If two worktrees commit at the same time, both can record the main checkout's usage. Their trailers for `.` then have the same `since`.
+- If two worktrees commit at the same time, both can record the main checkout and removed worktrees. Those trailers then have the same `since`.
 - A new worktree with the name of a removed one continues its cost, including usage not recorded yet.
-- Usage from a removed worktree is found only if the worktree was under `.claude/worktrees/`. If you ran `claude` inside one elsewhere, make a cost commit before removing it.
-- Usage is lost once Claude Code deletes the transcripts, after 30 days by default.
-- Update the plugin everywhere you use it. Version 0.15.0 and older read any trailer as covering the whole repository.
+
+### Lost Costs
+
+Unrecorded usage normally goes into a later cost commit. These lose costs for good, and the skill warns you when it notices one:
+
+- Transcripts deleted before a cost commit, after 30 days by default (`cleanupPeriodDays`).
+- A branch with a cost commit deleted unmerged.
+- A branch with a cost commit squash-merged: usage since that commit is lost.
+- A worktree outside `.claude/worktrees/` removed before a cost commit in it.
+- Version 0.15.0 or older used in the same repository: it reads any trailer as covering all worktrees.

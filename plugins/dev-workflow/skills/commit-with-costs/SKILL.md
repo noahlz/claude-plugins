@@ -52,7 +52,17 @@ After the commit, show this summary in full, even if your output style is terse.
 ```
 
 Repeat the worktree block for each trailer, and list every model. Write `Main checkout` for worktree `.`. Leave out cache
-counts that are 0. If `method` is `cum`, write `{worktree}, all recorded usage:` instead of the "since" line.
+counts that are 0. If there is no `since`, write `{worktree}, all recorded usage:` instead of the "since" line.
+
+## Lost Costs
+
+These lose costs for good. Warn the user when you see one, and before doing it if they asked for it:
+
+- Deleting an unmerged branch that has a cost commit.
+- Squash-merging a branch that has a cost commit: usage since that commit is lost.
+- Removing a worktree outside `.claude/worktrees/` before a cost commit in it.
+- `since` is over 30 days ago: Claude Code may have deleted older transcripts (`cleanupPeriodDays`).
+- A trailer without `worktree` is newer than one with it: plugin version 0.15.0 or older is still in use.
 
 ## Merging
 
