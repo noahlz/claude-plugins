@@ -44,7 +44,7 @@ Workflows for common development tasks.
 | Skill | Description | Slash Command |
 |-------|-------------|---------------|
 | [`commit-with-costs`](./plugins/dev-workflow/skills/commit-with-costs/SKILL.md) | Add the repository's cost since the last cost commit, worktrees included, to a commit or merge commit as a trailer. Claude Code does the rest. | `/commit-with-costs [merge <branch>]` |
-| [`view-cost-metrics`](./plugins/dev-workflow/skills/view-cost-metrics/SKILL.md) | Display the repository's cost metrics without creating a commit. | `/view-cost-metrics` |
+| [`view-cost-metrics`](./plugins/dev-workflow/skills/view-cost-metrics/SKILL.md) | Display the repository's cost metrics without creating a commit. | `/view-cost-metrics [ext]` |
 | [`check-claude-changelog`](./plugins/dev-workflow/skills/check-claude-changelog/SKILL.md) | Check Claude Code changelog for updates since your last commit, with relevance scoring. | `/check-claude-changelog [since <version>]` |
 | [`update-changelog`](./plugins/dev-workflow/skills/update-changelog/SKILL.md) | Inspect commits since last release and compose changelog entries matching your project's format. | `/update-changelog` |
 | [`review-tests`](./plugins/dev-workflow/skills/review-tests/SKILL.md) | Review new or changed tests by breaking the code in a scratch copy and checking that the tests notice. | `/review-tests [file-path ...]` |
@@ -60,7 +60,7 @@ Writing and editing tools for content creation.
 |-------|-------------|---------------|
 | [`craft-linkedin-post`](./plugins/writing-tools/skills/craft-linkedin-post/SKILL.md) | Draft, review, and iterate a LinkedIn post from an outline. | `/craft-linkedin-post` |
 | [`de-llm`](./plugins/writing-tools/skills/de-llm/SKILL.md) | Post-process prose to strip AI-telltale patterns: puffery, inline meta-commentary, unsourced evaluative claims. Derived from [Wikipedia: Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing). | `/de-llm [file-path]` |
-| [`tighten-for-llms`](./plugins/writing-tools/skills/tighten-for-llms/SKILL.md) | Make skill, agent, reference, rule, or doc files more concise and LLM-friendly. | `/tighten-for-llms [file-path \| skill-name \| agent-name \| docs \| readme \| rules]` |
+| [`tighten-for-llms`](./plugins/writing-tools/skills/tighten-for-llms/SKILL.md) | Make skill, agent, reference, rule, or doc files more concise and LLM-friendly. | `/tighten-for-llms [dry-run] [file-path \| skill-name \| agent-name \| docs \| readme \| rules]` |
 
 ## Development
 
@@ -89,7 +89,7 @@ claude plugin update writing-tools@noahlz.github.io
 
 Claude Code substitutes two variables in SKILL.md content at load time:
 
-- `${CLAUDE_PLUGIN_ROOT}` – the plugin's installed directory. Skills use it for shared code in `lib/` and shared docs in `references/`.
+- `${CLAUDE_PLUGIN_ROOT}` – the plugin's installed directory. Skills use it for shared code in `lib/`.
 - `${CLAUDE_SKILL_DIR}` – the skill's own directory (added in Claude Code 2.1.69). Skills use it for their own `scripts/`.
 
 **Minimum required version: Claude Code 2.1.69**
@@ -117,9 +117,10 @@ Version choice: a new skill, agent, or plugin is a minor bump; fixes and refinem
 
 Scripts used by skills are tested using Node.js with the native `node:test` module.
 
-Run the tests with:
+Install the `dev-workflow` dependencies once, then run the tests:
 
 ```bash
+npm ci --prefix plugins/dev-workflow
 npm test
 ```
 
