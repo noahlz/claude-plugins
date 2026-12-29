@@ -3,6 +3,9 @@
 // Claude Code files transcripts under `<claude dir>/projects/<session ID>/`, where the session ID is
 // the project's path (e.g. "-Users-foo-bar"), not the UUID of a single conversation. The cost
 // trailer's `sessionId` is this ID.
+//
+// Transcripts are used rather than Claude Code's OpenTelemetry metrics, because those need a collector
+// running beforehand and don't include the working directory, so they can't be split by worktree.
 
 import fs from 'fs';
 import path from 'path';

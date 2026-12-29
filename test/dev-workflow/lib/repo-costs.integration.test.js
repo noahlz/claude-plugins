@@ -500,13 +500,13 @@ describe('lib: repo-costs.js', () => {
     it('records usage since the last cost commit, with keys in the established order', () => {
       const trailer = parseTrailer(format({ worktree: '.', since, cost: [row(1.5)], next: true }));
 
-      assert.deepEqual(trailer, { method: 'inc', cost: [row(1.5)], since, worktree: '.', sessionId: '-p' });
-      assert.deepEqual(Object.keys(trailer), ['method', 'cost', 'since', 'worktree', 'sessionId']);
+      assert.deepEqual(trailer, { cost: [row(1.5)], since, worktree: '.', sessionId: '-p' });
+      assert.deepEqual(Object.keys(trailer), ['cost', 'since', 'worktree', 'sessionId']);
     });
 
     it('records all usage, without since, when there is no cost commit', () => {
       const trailer = parseTrailer(format({ worktree: '.', since: null, cost: [row(9)], next: true }));
-      assert.deepEqual(trailer, { method: 'cum', cost: [row(9)], worktree: '.', sessionId: '-p' });
+      assert.deepEqual(trailer, { cost: [row(9)], worktree: '.', sessionId: '-p' });
     });
 
     it('writes one line for each worktree that is next and has usage', () => {
