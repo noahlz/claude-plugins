@@ -1,11 +1,11 @@
-# tighten
+# tighten-for-llms
 
 Make skill, agent, reference, rule, or doc files more concise and LLM-friendly.
 
 ## Usage
 
 ```
-/tighten [file-path | skill <name> | agent <name> | docs | readme | rules]
+/tighten-for-llms [dry-run] [file-path | skill <name> | agent <name> | docs | readme | rules]
 ```
 
 | Mode | Target |
@@ -13,25 +13,32 @@ Make skill, agent, reference, rule, or doc files more concise and LLM-friendly.
 | LLM-facing | SKILL.md, agent .md, reference .md, rule .md, CLAUDE.md |
 | External-facing | README.md files |
 
+Edits files in place by default. Pass `dry-run` to print the result without changing the file.
+
 ## Examples
 
 ```
-/tighten
+/tighten-for-llms
 ```
 Prompts for a target if none is provided.
 
 ```
-/tighten skill commit-with-costs
+/tighten-for-llms skill commit-with-costs
 ```
-Tightens `commit-with-costs/SKILL.md` and its `references/*.md` files.
+Tightens `commit-with-costs/SKILL.md`.
 
 ```
-/tighten docs
+/tighten-for-llms dry-run skill commit-with-costs
+```
+Prints the tightened `commit-with-costs/SKILL.md` without editing it.
+
+```
+/tighten-for-llms docs
 ```
 Tightens all `README.md` files (excluding `node_modules`).
 
 ```
-/tighten rules
+/tighten-for-llms rules
 ```
 Tightens all `.claude/rules/**/*.md` and `CLAUDE.md` files.
 
