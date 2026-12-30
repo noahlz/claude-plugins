@@ -29,7 +29,8 @@ Treat any other answer as revision instructions: redraft, then ask again.
 
 If the user or a calling skill wants approval in chat, show the same full message there instead, end your turn, and
 commit only after the user's explicit yes to that message. If the user already approved this exact message for this
-commit, don't ask again unless a check failed since. Ask the other questions in this skill in chat too.
+commit, or the calling skill says that the user's approval of the merge covers its standard message, don't ask again
+unless a check failed since. Ask the other questions in this skill in chat too.
 
 Once approved, add the cost since the last cost commit to the `git commit` call:
 

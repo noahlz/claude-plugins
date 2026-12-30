@@ -14,9 +14,9 @@ starts a background session in it, and prints the session's ID.
 If only one of two sessions bypasses permission prompts, messages between them are held for approval. To avoid that, pass
 `--permission-mode` with your own mode.
 
-**`<how to reach the orchestrator>` in the brief:** "Send to `<your session's name, as ListAgents shows it>`. If that
-fails, the session may have been renamed: look it up with `ListAgents` and try again. To answer a message, send to its
-`from` address."
+**`<how to reach the orchestrator>` in the brief:** "Send to `<your session's name and [ref], as ListAgents shows
+them>`. If that fails, the session may have been renamed: look it up with `ListAgents` and try again. To answer a
+message, send to its `from` address." The `[ref]` avoids mix-ups with sessions that have a similar name.
 
 **Pushing:** background sessions are told to push their branch by default. The brief forbids it, so keep that line.
 

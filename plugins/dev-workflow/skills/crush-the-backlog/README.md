@@ -20,7 +20,7 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 | Choose the batch | Compares the issues for shared code, shared screens and dependencies | Confirm the issues and the number of agents |
 | Start the agents | One session per issue, in Claude Desktop or as terminal background sessions | – |
 | Relay questions | Questions from all agents are in one numbered list | Answer in chat |
-| Merge | Tests for conflicts, resolves them in a throwaway worktree, runs the checks, and records costs with [`commit-with-costs`](../commit-with-costs/README.md) | Approve each merge by name |
+| Merge | Tests each merge in a throwaway worktree, then merges and records costs with [`commit-with-costs`](../commit-with-costs/README.md) | Approve each merge by name, which also covers the standard commit message |
 | Wrap up | Stops servers and sessions, and removes the worktrees of merged branches | Approve deleting branches |
 
 **Number of agents:** it usually suggests 4–6, or fewer if the issues overlap. You can choose any number. With 10 or more, your answers and merges are likely to be the bottleneck.

@@ -29,6 +29,8 @@ hold up messages from other agents.
   - [terminal.md](./references/terminal.md) otherwise. Its `<skill folder>` is `${CLAUDE_SKILL_DIR}`
 - **Project:** take the checks, dev server command, ports and model rules from the project's instructions. Ask only for
   what is missing. Check that `.claude/worktrees/` is ignored by git, and if not, offer to add it to `.gitignore`.
+- **Leftovers:** look for worktrees and merged branches from earlier runs (`git worktree list`, `git branch --merged`).
+  List them and offer to remove them. Remove only the ones the user agrees to, without force.
 
 ## 2. Choose the Batch
 
@@ -53,10 +55,12 @@ Mark each finding as confirmed or a guess.
 - Leave out issues that need many decisions from the user.
 - Run a repo-wide issue alongside the others: it skips files they own, and merges last.
 
-Show the batch as a table: issue, files or screens, model, and what it waits for. Suggest a number of agents and give the
-reason, e.g. "9 issues, 5 can run together: #12, #15 and #18 all change the parser". Usually suggest 4–6, fewer if the
-issues overlap. If only one can run at a time, say that this skill adds little. Point out queued pairs with little
-overlap, e.g. different components on the same screen, so that the user can choose to run them together.
+Show the batch as a table: issue, size (S, M or L), files or screens, model, and what it waits for. Suggest a
+number of agents and give the reason, e.g. "9 issues, 5 can run together: #12, #15 and #18 all change the parser".
+Usually suggest 4–6, fewer if the issues overlap. If only one can run at a time, say that this skill adds little. If the
+user says they have little usage left, suggest one agent for a small issue, or a tiny fix without this skill. Point out
+queued pairs with little overlap, e.g. different components on the same screen, so that the user can choose to run them
+together.
 
 Ask whether to start, or with more or fewer agents. Skip the question if the user already gave the number and how to pick
 issues. Any number is allowed. If the user wants more than can run independently, name the overlapping issues and what
@@ -87,28 +91,32 @@ changes, including after an answer that covers only part of it.
   owns, record it as the owner, and if another agent has already taken the file, tell both.
 - Unless the project's instructions say who files issues, ask the user before you file one for an unrelated finding.
 - Turn the user's feedback during the run into a new issue, unless they say that it belongs to a running one.
+- If a design discussion drags on, offer to finish the issue as it is and file the rest as follow-up issues.
 - An agent's permission prompts appear in its own session. If an agent goes quiet, check its state as the platform file
   describes. If it waits on a prompt, tell the user which session to open. Never approve it yourself.
 
 ## 5. Merge
 
 When an agent finishes, review its diff, including the choices it made alone. Show visible changes in the browser, or give
-the user the port. If two or more branches are waiting, offer to
-[check them together](#check-waiting-branches-together). Then merge one branch at a time:
+the user the port. Then test the merge in a throwaway worktree, so that the main checkout stays clean while the user
+decides:
 
-1. Run `git merge-tree --write-tree <default branch> <branch>` right before merging. It exits with 1 on conflicts and
-   changes nothing. Don't rely on earlier results, since other branches have moved. On conflicts, follow
-   [Resolve Conflicts](#resolve-conflicts).
-2. Ask for approval of this merge by branch name, and list the choices the agent made alone. "Looks good", or an approval
-   given to an agent, is not a merge approval.
-3. Use the `dev-workflow:commit-with-costs` skill with `merge <branch>`, and get the message approved in chat. Run
-   independent checks at the same time. If the branch shares a screen with one merged earlier, also check that screen on
-   the merged tree before committing, because a clean merge can still break it.
-4. Check that the commit has a `Claude-Cost-Metrics` trailer with the branch's name.
-5. Start the queued issues that waited for this merge.
-
-You can ask for both approvals at once by showing the commit message in step 2, but ask again if the checks fail or the
-message changes.
+1. Run `git worktree add --detach <temporary folder> <default branch>`, and in it `git merge --no-ff --no-edit <branch>`.
+   Resolve any conflicts and commit.
+2. Record the output of `git rev-parse HEAD^{tree}`. Install dependencies if the checks need them, then run the checks. If
+   the branch shares a screen with one merged earlier, check that screen too, because a clean merge can still break it.
+   If something fails, send the problem to the agent and test again after its fix.
+3. Ask for approval of the merge by branch name, as its own numbered item. Give the check results, each conflict
+   resolution and the choices the agent made alone. "Looks good", the answer to another question, or an approval given to
+   an agent is not a merge approval.
+4. Once approved, use the `dev-workflow:commit-with-costs` skill with `merge <branch>`. The approval covers its standard
+   message, `Merge <branch>` with the issues, so don't ask again. Show any other message in chat first.
+   - If there were conflicts, run `git restore --source=<recorded tree> --staged --worktree -- <conflicted files>`.
+   - Before the commit, check that `git write-tree` prints the recorded tree. If it does, don't repeat the checks. If not,
+     the default branch or the agent's branch has changed: run `git merge --abort` and test again. Ask for approval again
+     only if the agent's branch or a conflict resolution changed.
+5. Check that the commit has a `Claude-Cost-Metrics` trailer with the branch's name, and remove the throwaway worktree.
+6. Start the queued issues that waited for this merge.
 
 Don't send an agent more work once its branch is merged: new commits would miss the merge, and the cost would not be
 recorded with it. Start a new agent instead.
@@ -116,33 +124,17 @@ recorded with it. Start a new agent instead.
 If a branch needs the default branch merged into it, e.g. a repo-wide issue before its last files, ask the user first.
 Then have the agent run `git merge --no-ff --no-commit <default branch>`, resolve conflicts, run the checks and commit.
 
-### Check Waiting Branches Together
+### Test Several Branches Together
 
-This runs the checks once for all waiting branches. Tell the user the drawback: only the final result is tested, so a
-merge commit in between could be broken. If the user agrees:
+If two or more branches are waiting, offer to run the checks once for all of them. Tell the user the drawback: only the
+final result is tested, so a merge commit in between could be broken. If the user agrees, follow the steps above with
+these changes:
 
-1. Run `git worktree add --detach <temporary folder> <default branch>`. In it, run
-   `git merge --no-ff --no-edit <branch>` for each branch in merge order, and record `git rev-parse HEAD^{tree}` after
-   each one. Resolve conflicts here, and show the user each resolution when you ask for the merge approvals.
-2. Run the checks on the final result, including any screens that the branches share. If they fail, find the branch that
-   causes it and tell the user. Start again without it, or merge one at a time.
-3. Ask for approval of each merge by branch name. If the user leaves out or reorders a branch, start again, because that
-   result is untested.
-4. Merge in the same order as above, without repeating the checks. For a branch that had conflicts, run
-   `git restore --source=<recorded tree> --staged --worktree -- <conflicted files>`. Before each commit, check that
-   `git write-tree` prints the recorded tree. If not, abort the merge and start again with the remaining branches.
-5. Remove the throwaway worktree.
-
-### Resolve Conflicts
-
-Resolve them in a throwaway worktree, because the user may have a dev server running in the main checkout:
-
-1. Run `git worktree add --detach <temporary folder> <default branch>`, and in it `git merge --no-ff --no-commit <branch>`.
-2. Resolve and stage the conflicts, run the checks, and save the output of `git write-tree`.
-3. Show the user each resolution when you ask for the merge approval.
-4. During the real merge, run `git restore --source=<tree> --staged --worktree -- <conflicted files>`. Then check that
-   `git write-tree` prints the same tree. If not, the default branch has moved, so abort and start again.
-5. Run `git merge --abort` in the throwaway worktree, then remove it.
+- Merge the branches one after the other in the same throwaway worktree, and record the tree after each one.
+- Run the checks on the final result. If they fail, find the branch that causes it and test again without it.
+- Ask for one approval per branch. If the user leaves out or reorders a branch, test again, because that result is
+  untested.
+- Do the real merges in the same order, and compare each one with its own recorded tree.
 
 ## 6. Wrap Up
 
