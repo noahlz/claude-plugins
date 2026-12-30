@@ -21,6 +21,8 @@ Before committing, the skill shows the message and asks what to do:
 | Cancel | Stops without committing, and aborts a merge |
 | Other | Type your own changes. The message is redrafted, then you are asked again |
 
+To approve without a dialog, ask for it: "commit with costs, approve in chat". Claude then shows the message and waits for your yes. [`crush-the-backlog`](../crush-the-backlog/README.md) works this way.
+
 Requires Node.js 22+ and git 2.32+ (for `git commit --trailer`). The plugin installs [genai-prices](https://github.com/pydantic/genai-prices), which calculates the costs.
 
 ### Merging
