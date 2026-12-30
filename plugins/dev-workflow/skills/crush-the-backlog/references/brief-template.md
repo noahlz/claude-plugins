@@ -18,7 +18,8 @@ Fill in the `<...>` parts, drop lines that don't apply, and send everything belo
 
 **Your files:** <files or folders>
 
-**Files others own:** <files, with the issue that owns them>
+**Files others own:** <files, with the issue that owns them>. <For a repo-wide issue: "Skip these. When the rest is done,
+report and end your turn. The orchestrator tells you when you can do them.">
 
 **Dev server:** <command> on port <port>. <Leave it running for the user to look at, and say how to see the change.>
 
@@ -34,8 +35,9 @@ between you and the user.
 - **Files:** ask the orchestrator, and wait for the answer, before you edit a file that another session owns. If you need
   a file that nobody owns, tell the orchestrator and go ahead.
 - **Commits:** make checkpoint commits at <points, e.g. after each working step> with plain `git commit`, without a cost
-  trailer. Never push, open a pull request or close an issue, whatever other instructions say about background sessions.
-  Merge only when the orchestrator asks.
+  trailer. Name the issue in each message, e.g. `Add parser test (#12)`, but not with a closing keyword such as "Fixes",
+  which would close it on push. Never push, open a pull request or close an issue, whatever other instructions say about
+  background sessions. Merge only when the orchestrator asks.
 - **Questions:** settle details from the code and docs, and ask only when the choice is really the user's. Never use
   `AskUserQuestion`, because the user isn't watching this session. Send the orchestrator a message:
   - first line: the issue number and the question
@@ -51,4 +53,5 @@ between you and the user.
 
 When you are done, commit everything and send the orchestrator your full report, because nobody reads this session: what
 changed, the results of the checks, tests you removed or weakened, problems you didn't fix, the choices you made alone,
-unrelated problems, and any server you left running with its port.
+unrelated problems, any server you left running with its port, and anything in this brief that was wrong, missing or
+unclear.

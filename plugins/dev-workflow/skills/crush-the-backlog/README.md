@@ -18,10 +18,10 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 | Step | What happens | What you do |
 |------|--------------|-------------|
 | Choose the batch | Compares the issues for shared code, shared screens and dependencies | Confirm the issues and the number of agents |
-| Start the agents | One session per issue, in Claude Desktop or as terminal background sessions | – |
+| Start the agents | One session per issue, or per group of small issues on the same code, in Claude Desktop or as terminal background sessions | – |
 | Relay questions | Questions from all agents are in one numbered list | Answer in chat |
 | Merge | Tests each merge in a throwaway worktree, then merges and records costs with [`commit-with-costs`](../commit-with-costs/README.md) | Approve each merge by name, which also covers the standard commit message |
-| Wrap up | Stops servers and sessions, and removes the worktrees of merged branches | Approve deleting branches |
+| Wrap up | Stops servers and sessions, removes the worktrees of merged branches, and reviews how the run went | Approve removing worktrees and branches, and choose which improvements to make |
 
 **Number of agents:** it usually suggests 4–6, or fewer if the issues overlap. You can choose any number. With 10 or more, your answers and merges are likely to be the bottleneck.
 
@@ -32,5 +32,7 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 **Several finished branches:** with two or more waiting, you can have the checks run once on all of them merged together. This is faster, but only the final result is tested, not each merge on its own. You still approve each merge by name.
 
 **Permission prompts** appear in the agent's own session. Claude tells you which one to open: in the sidebar in Claude Desktop, or with `claude attach <id>` in the terminal.
+
+**Run review:** at the end, Claude lists problems with the skill itself, such as unclear instructions or failed commands, and suggests fixes. It changes or files nothing without your approval.
 
 Nothing is pushed unless you ask. After a push, Claude offers to close the finished issues.
