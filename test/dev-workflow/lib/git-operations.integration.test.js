@@ -74,6 +74,18 @@ describe('lib/git-operations: integration tests', () => {
       assert.deepEqual(found.map(({ worktree }) => worktree), ['.', 'a', null]);
     });
 
+    const untilCases = {
+      'the trailer\'s until instead of the author date': ['2026-01-02T03:04:05.678Z', () => '2026-01-02T03:04:05.678Z'],
+      'the author date when until is not a date': ['soon', () => headDate()]
+    };
+    for (const [name, [until, expected]] of Object.entries(untilCases)) {
+      it(`returns ${name}`, () => {
+        commitFile('file1.txt', `Add file\n\nClaude-Cost-Metrics: ${JSON.stringify({ sessionId: SESSION, until })}`);
+
+        assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), [expected()]);
+      });
+    }
+
     it('is empty when no commits have a matching trailer', () => {
       assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), []);
     });

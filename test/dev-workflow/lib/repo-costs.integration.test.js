@@ -85,6 +85,19 @@ class Workspace {
     this.commit(cwd, await this.trailerArgs(cwd));
   }
 
+  /** Amend the last commit with costs. The author date stays, as it does without --date. */
+  async costAmend(cwd = this.repo) {
+    this.now += 60_000;
+    this.git(['commit', '-q', '--amend', '--no-edit', ...await this.trailerArgs(cwd)], cwd);
+  }
+
+  /** Squash-merge a branch, keeping its commit messages as git proposes them. */
+  squashMerge(branch) {
+    this.now += 60_000;
+    this.git(['merge', '-q', '--squash', branch]);
+    this.git(['commit', '-q', '--no-edit']);
+  }
+
   async costMerge(branch) {
     this.now += 60_000;
     this.git(['merge', '-q', '--no-ff', '--no-commit', branch]);
@@ -223,6 +236,30 @@ describe('lib: repo-costs.js', () => {
         ws.git(['switch', '-q', 'main']);
         ws.plainMerge('older');
       },
+      'commit without costs, amended with costs': async () => {
+        ws.commit();
+        ws.use(1000);
+        await ws.costAmend();
+        ws.use(200);
+        await ws.costCommit();
+      },
+      'cost commit amended with costs several times': async () => {
+        ws.use(1000);
+        await ws.costCommit();
+        ws.use(200);
+        await ws.costAmend();
+        ws.use(30);
+        await ws.costAmend();
+        ws.use(4);
+        await ws.costCommit();
+      },
+      'usage recorded between reading costs and committing': async () => {
+        ws.use(1000);
+        const trailerArgs = await ws.trailerArgs();
+        ws.use(200);
+        ws.commit(ws.repo, trailerArgs);
+        await ws.costCommit();
+      },
       'worktree with unrecorded usage from before and after another branch\'s cost commit': async () => {
         const [a, b] = [ws.addWorktree('a'), ws.addWorktree('b')];
         ws.useIn(b, 500);
@@ -275,6 +312,20 @@ describe('lib: repo-costs.js', () => {
         assert.equal(ws.recorded(), ws.used);
       });
     }
+
+    it('branch squash-merged after more usage', async () => {
+      const worktree = ws.addWorktree('feature');
+      ws.useIn(worktree, 1000);
+      await ws.costCommit(worktree);
+      ws.useIn(worktree, 200);
+      ws.squashMerge('feature');
+      ws.git(['worktree', 'remove', '--force', worktree]);
+      ws.git(['branch', '-D', 'feature']);
+
+      const { unrecorded } = await computeRepoCosts({ cwd: ws.repo });
+
+      assert.equal(unrecorded.find(({ worktree: name }) => name.endsWith('feature')).cost[0].in, 200);
+    });
 
     it('conversation copied into a worktree\'s session', async () => {
       const worktree = ws.addWorktree('feature');
@@ -495,13 +546,14 @@ describe('lib: repo-costs.js', () => {
   describe('formatCostTrailers', () => {
     const row = (cost) => ({ model: 'm', cost, in: 10, out: 20, cacheWrites: '2k', cacheReads: 0 });
     const since = '2026-03-05T10:00:00Z';
+    const until = '2026-03-05T11:00:00.000Z';
     const format = (...unrecorded) => formatCostTrailers({ sessionId: '-p', unrecorded });
 
     it('records usage since the last cost commit, with keys in the established order', () => {
-      const trailer = parseTrailer(format({ worktree: '.', since, cost: [row(1.5)], next: true }));
+      const trailer = parseTrailer(format({ worktree: '.', since, until, cost: [row(1.5)], next: true }));
 
-      assert.deepEqual(trailer, { cost: [row(1.5)], since, worktree: '.', sessionId: '-p' });
-      assert.deepEqual(Object.keys(trailer), ['cost', 'since', 'worktree', 'sessionId']);
+      assert.deepEqual(trailer, { cost: [row(1.5)], since, until, worktree: '.', sessionId: '-p' });
+      assert.deepEqual(Object.keys(trailer), ['cost', 'since', 'until', 'worktree', 'sessionId']);
     });
 
     it('records all usage, without since, when there is no cost commit', () => {

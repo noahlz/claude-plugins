@@ -36,12 +36,12 @@ Usage after the last cost commit, such as the merge itself, goes into a later co
 ## Trailer Format
 
 ```
-Claude-Cost-Metrics: {"cost":[{"model":"...","cost":N.NN,"in":N,"out":N,"cacheWrites":"Nk","cacheReads":"Nk"}],"since":"<ISO timestamp>","worktree":"...","sessionId":"..."}
+Claude-Cost-Metrics: {"cost":[{"model":"...","cost":N.NN,"in":N,"out":N,"cacheWrites":"Nk","cacheReads":"Nk"}],"since":"<ISO timestamp>","until":"<ISO timestamp>","worktree":"...","sessionId":"..."}
 ```
 
-A commit has one trailer for each worktree it records.
+A commit has one trailer for each worktree it records. Amending it with costs adds more, each for the usage since the one before.
 
-The cost covers the worktree's usage since its last cost commit, whose date is `since`. The first cost commit has none to count from, so it covers all the worktree's usage still in the transcripts and leaves out `since`.
+The cost covers the worktree's usage after `since`, up to and including `until`, the time of the last message counted. The next trailer starts there, so amending, rebasing or squashing a commit doesn't change what is counted, as long as its trailers stay in the message. Trailers up to version 0.15.1 have no `until`, and the commit's author date is used instead. The first cost commit has none to count from, so it covers all the worktree's usage still in the transcripts and leaves out `since`.
 
 `worktree` is the path relative to the main checkout, which is `.` itself. Trailers up to version 0.15.0 have no `worktree` and cover the whole repository, so every worktree counts from the latest of them or from its own. Older trailers may also have a `method`, which can be ignored.
 
@@ -49,7 +49,7 @@ The cost covers the worktree's usage since its last cost commit, whose date is `
 
 - **Scope:** every Claude Code session that worked in the worktree, not only the one making the commit. See [Worktrees](#worktrees).
 - **Session ID:** the main checkout's absolute path with every non-alphanumeric character replaced by `-`, e.g. `/Users/me/my-project` → `-Users-me-my-project`. Commits made in a worktree use the same ID.
-- **Start of the window:** the worktree's latest cost commit on any branch, local or remote. Commits without a cost trailer do not count.
+- **Start of the window:** the latest `until` among the worktree's trailers on any branch, local or remote. Commits without a cost trailer do not count.
 - **Subagents:** their usage is included, with duplicate entries removed.
 - **Failure:** if there is no usage to record, the script reports why and the commit does not run.
 
@@ -85,6 +85,8 @@ A cost commit has a separate trailer for each of these with unrecorded usage:
 
 Other worktrees are left for their own cost commits.
 
+The last two can include usage unrelated to the commit, such as work in another worktree after its last cost commit. The summary after the commit lists it separately, with its own total.
+
 To get the total cost of an issue, add up all trailers with its `worktree`:
 
 ```bash
@@ -101,6 +103,7 @@ Unrecorded usage normally goes into a later cost commit. These lose costs for go
 
 - Transcripts deleted before a cost commit, after 30 days by default (`cleanupPeriodDays`).
 - A branch with a cost commit deleted unmerged.
-- A branch with a cost commit squash-merged: usage since that commit is lost.
+- A branch with a cost commit squash-merged, if the squash message leaves out its trailers or they have no `until`.
+- A cost commit amended with a new message that leaves out its trailers.
 - A worktree outside `.claude/worktrees/` removed before a cost commit in it.
 - Version 0.15.0 or older used in the same repository: it reads any trailer as covering all worktrees.
