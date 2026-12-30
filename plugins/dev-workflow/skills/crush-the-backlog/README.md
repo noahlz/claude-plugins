@@ -29,6 +29,8 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 
 **Choices agents make alone:** an agent can go ahead with its own recommendation if the choice is cheap to reverse. You see these before you approve the merge.
 
+**Several finished branches:** with two or more waiting, you can have the checks run once on all of them merged together. This is faster, but only the final result is tested, not each merge on its own. You still approve each merge by name.
+
 **Permission prompts** appear in the agent's own session. Claude tells you which one to open: in the sidebar in Claude Desktop, or with `claude attach <id>` in the terminal.
 
 Nothing is pushed unless you ask. After a push, Claude offers to close the finished issues.

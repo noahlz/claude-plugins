@@ -80,6 +80,8 @@ Keep one numbered list of open decisions: questions and merge approvals, with bl
 changes, including after an answer that covers only part of it.
 
 - Give each question with its context and your own recommendation.
+- If a message changes nothing, e.g. it repeats a report or crossed with your answer, say so in one line and don't ask the
+  user again.
 - Pass on the answer in the user's exact words. Mark any interpretation as yours. A later answer replaces an earlier one.
 - When an agent asks for a file that another one owns, allow it or have the agent wait. When it takes a file that nobody
   owns, record it as the owner, and if another agent has already taken the file, tell both.
@@ -91,7 +93,8 @@ changes, including after an answer that covers only part of it.
 ## 5. Merge
 
 When an agent finishes, review its diff, including the choices it made alone. Show visible changes in the browser, or give
-the user the port. Then merge one branch at a time:
+the user the port. If two or more branches are waiting, offer to
+[check them together](#check-waiting-branches-together). Then merge one branch at a time:
 
 1. Run `git merge-tree --write-tree <default branch> <branch>` right before merging. It exits with 1 on conflicts and
    changes nothing. Don't rely on earlier results, since other branches have moved. On conflicts, follow
@@ -113,6 +116,23 @@ recorded with it. Start a new agent instead.
 If a branch needs the default branch merged into it, e.g. a repo-wide issue before its last files, ask the user first.
 Then have the agent run `git merge --no-ff --no-commit <default branch>`, resolve conflicts, run the checks and commit.
 
+### Check Waiting Branches Together
+
+This runs the checks once for all waiting branches. Tell the user the drawback: only the final result is tested, so a
+merge commit in between could be broken. If the user agrees:
+
+1. Run `git worktree add --detach <temporary folder> <default branch>`. In it, run
+   `git merge --no-ff --no-edit <branch>` for each branch in merge order, and record `git rev-parse HEAD^{tree}` after
+   each one. Resolve conflicts here, and show the user each resolution when you ask for the merge approvals.
+2. Run the checks on the final result, including any screens that the branches share. If they fail, find the branch that
+   causes it and tell the user. Start again without it, or merge one at a time.
+3. Ask for approval of each merge by branch name. If the user leaves out or reorders a branch, start again, because that
+   result is untested.
+4. Merge in the same order as above, without repeating the checks. For a branch that had conflicts, run
+   `git restore --source=<recorded tree> --staged --worktree -- <conflicted files>`. Before each commit, check that
+   `git write-tree` prints the recorded tree. If not, abort the merge and start again with the remaining branches.
+5. Remove the throwaway worktree.
+
 ### Resolve Conflicts
 
 Resolve them in a throwaway worktree, because the user may have a dev server running in the main checkout:
@@ -128,7 +148,9 @@ Resolve them in a throwaway worktree, because the user may have a dev server run
 
 Once every branch is merged or the user stops the run, in this order:
 
-1. Stop the agents' dev servers by the recorded ports, after checking that the process belongs to the agent's worktree.
+1. Ask each agent to stop its dev server for good, change nothing else and end its turn, then wait until it is idle. Don't
+   kill the server while its session is open: that wakes the agent, which can restart it. If a recorded port is still in
+   use after the session is closed, stop the process once you have checked that it belongs to the agent's worktree.
 2. Close the sessions and remove the worktrees of merged branches, as the platform file describes. If git refuses to
    remove a worktree, show why and don't force it.
 3. Ask before running `git branch -d`.
@@ -137,4 +159,4 @@ Don't push unless asked. After a push, offer to close the finished issues, unles
 close them.
 
 Report the issues finished, the cost per branch, the choices agents made alone, new issues and anything left unmerged.
-Then propose the next batch.
+Then propose the next batch, with a command the user can paste into a new session: `/crush-the-backlog <issues>`.

@@ -20,8 +20,9 @@ Call `start_session` with:
 
 Leave out `permission_mode`: the agent inherits yours.
 
-The agent starts on the brief immediately, so you can't check its worktree first. The brief has it do that. Read its real
-branch and worktree from `get_session` and record them.
+The app can cut the worktree from `origin/<default branch>` even when you pass the local branch, so it can lack merges
+that aren't pushed yet. The agent starts immediately, so you can't check first. The brief has it check and fast-forward.
+Read its real branch and worktree from `get_session` and record them.
 
 The app can refuse a start in a turn that another session's message began. Start queued agents in a turn that the user's
 message began, such as the one that approves a merge.
@@ -39,7 +40,9 @@ message began, such as the one that approves a merge.
 
 For merged branches only:
 
-1. Ask whether to remove the worktrees and archive the sessions, naming each one. Say that git-ignored files in the
+1. Wait until the agent has stopped its server and is idle. Otherwise `archive_session` can refuse, and the app can
+   create a new worktree on the same branch.
+2. Ask whether to remove the worktrees and archive the sessions, naming each one. Say that git-ignored files in the
    worktrees, such as `.env` and local databases, are deleted too.
-2. Run `git worktree remove <worktree>` before archiving. Archiving can keep the folder and give it to a later session.
-3. Call `archive_session` for each session the user agreed to. It also stops the session, which can be reopened later.
+3. Run `git worktree remove <worktree>` before archiving. Archiving can keep the folder and give it to a later session.
+4. Call `archive_session` for each session the user agreed to. It also stops the session, which can be reopened later.

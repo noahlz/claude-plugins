@@ -13,7 +13,8 @@ Fill in the `<...>` parts, drop lines that don't apply, and send everything belo
 **Start with:** <the issue, the project's instructions, and the files or functions involved>
 
 **Your worktree:** <absolute path, or "the folder this session started in">. Work only there. Before anything else, run
-`git merge-base --is-ancestor <latest commit of the default branch> HEAD`. If it fails, stop and tell the orchestrator.
+`git merge-base --is-ancestor <latest commit of the local default branch> HEAD`. If it fails, run
+`git merge --ff-only <the same commit>`. If that fails too, stop and tell the orchestrator.
 
 **Your files:** <files or folders>
 
@@ -28,7 +29,8 @@ Fill in the `<...>` parts, drop lines that don't apply, and send everything belo
 You are one of several sessions working in parallel. The orchestrator session coordinates them and passes messages
 between you and the user.
 
-- **Messages:** use `SendMessage` to reach the orchestrator. <how to reach the orchestrator>
+- **Messages:** use `SendMessage` to reach the orchestrator. <how to reach the orchestrator> Messages can cross, so check
+  whether a newer one from the orchestrator already settles the matter before you ask or report again.
 - **Files:** ask the orchestrator, and wait for the answer, before you edit a file that another session owns. If you need
   a file that nobody owns, tell the orchestrator and go ahead.
 - **Commits:** make checkpoint commits at <points, e.g. after each working step> with plain `git commit`, without a cost
@@ -47,5 +49,6 @@ between you and the user.
   issue. They send questions to you. Wait for them or stop them before your final message.
 - **Unrelated problems:** <report them instead of fixing them, or file them as the project's instructions say>
 
-When you are done, commit everything and send the orchestrator a short final message: what changed, the results of the
-checks, the choices you made alone, unrelated problems, and any server you left running with its port.
+When you are done, commit everything and send the orchestrator your full report, because nobody reads this session: what
+changed, the results of the checks, tests you removed or weakened, problems you didn't fix, the choices you made alone,
+unrelated problems, and any server you left running with its port.
