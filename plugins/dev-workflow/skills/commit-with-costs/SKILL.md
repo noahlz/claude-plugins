@@ -39,6 +39,9 @@ If the script fails, show its error and don't commit without the trailer unless 
 Run the script in the checkout you commit in, because it records that worktree's cost. It can print several lines, one
 per worktree, including the main checkout. Pass them all in the one `--trailer` argument.
 
+To amend, use `git commit --amend --no-edit --trailer "$COST"`, which adds to the existing trailers. To also change the
+message, copy the commit's `Claude-Cost-Metrics` lines into the new one, because `-m` drops them and their costs are lost.
+
 After the commit, show this summary in full, even if your output style is terse. Fill it from the `git log` output:
 
 ```
@@ -49,17 +52,27 @@ After the commit, show this summary in full, even if your output style is terse.
    Project: {sessionId}
    {worktree}, since the last cost commit ({since}):
       • {model}: ${cost} = {in} in + {cacheWrites} cacheWrites + {cacheReads} cacheReads + {out} out
+   Total for this commit's work: ${total}
+
+📎 Also recorded, leftover usage from elsewhere:
+   {worktree}, since the last cost commit ({since}):
+      • ...
+   Total leftover: ${total}
 ```
 
-Repeat the worktree block for each trailer, and list every model. Write `Main checkout` for worktree `.`. Leave out cache
-counts that are 0. If there is no `since`, write `{worktree}, all recorded usage:` instead of the "since" line.
+- 📊 holds the worktree committed in and the merged branch's worktree. For a merge, the target checkout goes under 📎.
+- 📎 holds every other trailer. Leave out a section that has no trailers.
+- Repeat the worktree block for each trailer, and list every model.
+- Write `Main checkout` for worktree `.`. Leave out cache counts that are 0.
+- If there is no `since`, write `{worktree}, all recorded usage:` instead of the "since" line.
 
 ## Lost Costs
 
 These lose costs for good. Warn the user when you see one, and before doing it if they asked for it:
 
 - Deleting an unmerged branch that has a cost commit.
-- Squash-merging a branch that has a cost commit: usage since that commit is lost.
+- Squash-merging a branch that has a cost commit, if the squash message leaves out its trailers or they have no `until`.
+- Amending a cost commit with a new message that leaves out its trailers.
 - Removing a worktree outside `.claude/worktrees/` before a cost commit in it.
 - `since` is over 30 days ago: Claude Code may have deleted older transcripts (`cleanupPeriodDays`).
 - A trailer without `worktree` is newer than one with it: plugin version 0.15.0 or older is still in use.

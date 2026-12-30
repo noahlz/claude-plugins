@@ -90,7 +90,8 @@ describe('commit-with-costs: cost-trailer.js integration tests', () => {
     writeTranscript(testEnv, sessionId, [{ timestamp: PAST }, { timestamp: later, input: 250_000 }]);
 
     const next = parseTrailer(runCostTrailer(testEnv).stdout);
-    assert.equal(next.since, execGit(['log', '-1', '--format=%aI'], { cwd }).stdout.trim());
+    assert.equal(next.since, PAST);
+    assert.equal(next.until, later);
     assert.equal(next.cost[0].cost, 0.25);
   });
 });
