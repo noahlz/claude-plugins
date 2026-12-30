@@ -1,5 +1,11 @@
 # Changelog
 
+# 0.15.2
+- Added: `commit-with-costs` adds an `Issue` trailer for each issue you, the conversation or the merged commits name, so costs can be traced to issues (#71)
+- Changed: cost trailers have a new `branch` field, which tells apart worktrees that reuse a folder name (#71)
+- Changed: the `commit-with-costs` summary lists leftover usage from other worktrees separately, with its own total (#70)
+- Fixed: amending, rebasing or squashing a cost commit could double-count or lose usage – cost trailers now record the end of their cost window in a new `until` field, and the next one starts there (#70)
+
 # 0.15.1
 - Added: `commit-with-costs` can commit and merge the branch into the default branch without a PR (#68)
 - Changed: costs are tracked per worktree instead of pooled per repository – a cost commit has one trailer each for the current worktree, the merged branch's worktree, the main checkout, and removed worktrees, if they have unrecorded usage (#67)
