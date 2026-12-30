@@ -14,8 +14,8 @@ allowed-tools:
 
 Commit as your git instructions describe, with a one-line message unless the user asks for more.
 
-Before running `git commit`, get the message approved with AskUserQuestion. Put the full message, without trailers, in
-the `question` field so the user can see it. Options:
+Before running `git commit`, get the message approved with AskUserQuestion. Put the full message, with its
+`Issue` trailers but no others, in the `question` field so the user can see it. Options:
 
 - **Commit**: use the message as shown.
 - **Commit and merge**: commit, then merge the branch as described under Merging. Offer it only on a branch other than
@@ -31,16 +31,22 @@ Once approved, add the cost since the last cost commit to the `git commit` call:
 
 ```bash
 COST=$(node "${CLAUDE_SKILL_DIR}/scripts/cost-trailer.js") && git commit ... --trailer "$COST" &&
-  git log -1 --format='%h%n%(trailers:key=Claude-Cost-Metrics)'
+  git log -1 --format='%h%n%(trailers:key=Issue)%(trailers:key=Claude-Cost-Metrics)'
 ```
+
+For each issue the commit works on, also pass `--trailer "Issue: <reference>"`, so that costs can be traced to issues.
+Write the reference as the project's issue tracker does, e.g. `#12` or `PROJ-123`. For a merge, use the issues that the
+merged commits name. Take references only from the user, the conversation or those commits, and leave out pull and merge
+requests. If no issue is named, leave out the trailer and don't ask for one.
 
 If the script fails, show its error and don't commit without the trailer unless the user agrees.
 
 Run the script in the checkout you commit in, because it records that worktree's cost. It can print several lines, one
 per worktree, including the main checkout. Pass them all in the one `--trailer` argument.
 
-To amend, use `git commit --amend --no-edit --trailer "$COST"`, which adds to the existing trailers. To also change the
-message, copy the commit's `Claude-Cost-Metrics` lines into the new one, because `-m` drops them and their costs are lost.
+To amend, use `git commit --amend --no-edit --trailer "$COST"`, which adds to the existing trailers. Pass only
+`Issue` trailers the commit doesn't have yet. To also change the message, copy the commit's `Claude-Cost-Metrics` and
+`Issue` lines into the new one, because `-m` drops them and their costs are lost.
 
 After the commit, show this summary in full, even if your output style is terse. Fill it from the `git log` output:
 
@@ -50,12 +56,13 @@ After the commit, show this summary in full, even if your output style is terse.
 
 📊 Project cost metrics:
    Project: {sessionId}
-   {worktree}, since the last cost commit ({since}):
+   Issues: {Issue values}
+   {worktree} on {branch}, since the last cost commit ({since}):
       • {model}: ${cost} = {in} in + {cacheWrites} cacheWrites + {cacheReads} cacheReads + {out} out
    Total for this commit's work: ${total}
 
 📎 Also recorded, leftover usage from elsewhere:
-   {worktree}, since the last cost commit ({since}):
+   {worktree} on {branch}, since the last cost commit ({since}):
       • ...
    Total leftover: ${total}
 ```
@@ -64,7 +71,8 @@ After the commit, show this summary in full, even if your output style is terse.
 - 📎 holds every other trailer. Leave out a section that has no trailers.
 - Repeat the worktree block for each trailer, and list every model.
 - Write `Main checkout` for worktree `.`. Leave out cache counts that are 0.
-- If there is no `since`, write `{worktree}, all recorded usage:` instead of the "since" line.
+- Leave out the issues line without an `Issue` trailer, and `on {branch}` without a `branch`.
+- If there is no `since`, write `{worktree} on {branch}, all recorded usage:` instead of the "since" line.
 
 ## Lost Costs
 
@@ -105,7 +113,7 @@ After a fast-forward, tell the user which commits were merged. Don't delete the 
 2. Resolve any conflicts. Show the user each resolution before staging it.
 3. Before committing, run any checks the project's instructions require on the merged tree. If one fails, leave the
    merge staged and tell the user.
-4. Commit as above, with the message `Merge <branch>`. Run `cost-trailer.js <branch>` to also record the cost of the
+4. Commit as above, with the message `Merge <branch>`, followed by the issues if there are any, e.g. `Merge <branch> (#12, #15)`. Run `cost-trailer.js <branch>` to also record the cost of the
    branch's worktree. If it finds no usage, commit without the trailer and say so.
 
 If the commit fails, leave the merge staged so that resolved conflicts survive, and tell the user it is still in

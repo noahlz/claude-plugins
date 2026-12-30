@@ -74,6 +74,15 @@ describe('lib/git-operations: integration tests', () => {
       assert.deepEqual(found.map(({ worktree }) => worktree), ['.', 'a', null]);
     });
 
+    it('returns the branch of each trailer, and null for a trailer without one', () => {
+      const lines = [{ sessionId: SESSION, branch: 'feature' }, { sessionId: SESSION }]
+        .map(trailer => `Claude-Cost-Metrics: ${JSON.stringify(trailer)}`);
+      commitFile('file1.txt', `Merge feature\n\n${lines.join('\n')}`);
+
+      const found = listCostTrailers(SESSION, { cwd: testEnv.tmpDir });
+      assert.deepEqual(found.map(({ branch }) => branch), ['feature', null]);
+    });
+
     const untilCases = {
       'the trailer\'s until instead of the author date': ['2026-01-02T03:04:05.678Z', () => '2026-01-02T03:04:05.678Z'],
       'the author date when until is not a date': ['soon', () => headDate()]

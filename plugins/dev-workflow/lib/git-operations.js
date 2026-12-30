@@ -58,10 +58,11 @@ const COST_TRAILER_PREFIX = 'Claude-Cost-Metrics: ';
  *
  * @param {string} sessionId - The session ID to match (e.g. "-Users-foo-bar")
  * @param {Object} options - { cwd }
- * @returns {Array<{ date: string, worktree: string|null }>} date is the ISO 8601 time up to which the trailer
- *   records usage: its `until`, or the author date for older trailers, which have none. The author date is
+ * @returns {Array<{ date: string, worktree: string|null, branch: string|null }>}
+ *   date is the ISO 8601 time up to which the trailer records usage: its `until`, or the author date for older trailers, which have none. The author date is
  *   only an estimate, because an amend keeps the old one and a squash merge sets a new one.
  *   worktree is null for trailers from before costs were split by worktree, which cover all of them.
+ *   branch is null for trailers that don't name one.
  * @throws {Error} when git fails while reading history, so a failure can't pass for "no cost commits"
  */
 export function listCostTrailers(sessionId, options = {}) {
@@ -95,7 +96,11 @@ export function listCostTrailers(sessionId, options = {}) {
       }
       if (trailer?.sessionId !== sessionId) continue;
       const hasUntil = !Number.isNaN(Date.parse(trailer.until));
-      found.push({ date: hasUntil ? trailer.until : date, worktree: trailer.worktree ?? null });
+      found.push({
+        date: hasUntil ? trailer.until : date,
+        worktree: trailer.worktree ?? null,
+        branch: trailer.branch ?? null
+      });
     }
   }
   return found;

@@ -36,7 +36,8 @@ Usage after the last cost commit, such as the merge itself, goes into a later co
 ## Trailer Format
 
 ```
-Claude-Cost-Metrics: {"cost":[{"model":"...","cost":N.NN,"in":N,"out":N,"cacheWrites":"Nk","cacheReads":"Nk"}],"since":"<ISO timestamp>","until":"<ISO timestamp>","worktree":"...","sessionId":"..."}
+Claude-Cost-Metrics: {"cost":[{"model":"...","cost":N.NN,"in":N,"out":N,"cacheWrites":"Nk","cacheReads":"Nk"}],"since":"<ISO timestamp>","until":"<ISO timestamp>","worktree":"...","branch":"...","sessionId":"..."}
+Issue: <reference>
 ```
 
 A commit has one trailer for each worktree it records. Amending it with costs adds more, each for the usage since the one before.
@@ -44,6 +45,10 @@ A commit has one trailer for each worktree it records. Amending it with costs ad
 The cost covers the worktree's usage after `since`, up to and including `until`, the time of the last message counted. The next trailer starts there, so amending, rebasing or squashing a commit doesn't change what is counted, as long as its trailers stay in the message. Trailers up to version 0.15.1 have no `until`, and the commit's author date is used instead. The first cost commit has none to count from, so it covers all the worktree's usage still in the transcripts and leaves out `since`.
 
 `worktree` is the path relative to the main checkout, which is `.` itself. Trailers up to version 0.15.0 have no `worktree` and cover the whole repository, so every worktree counts from the latest of them or from its own. Older trailers may also have a `method`, which can be ignored.
+
+`branch` is the branch checked out in that worktree when the trailer was written. For a removed or detached worktree, it is the branch in its latest trailer. It is left out if neither gives one, and trailers up to version 0.15.1 don't have it.
+
+`Issue` is a separate trailer, one for each issue the commit works on, written as your issue tracker does, e.g. `#12` for GitHub, GitLab and Bitbucket or `PROJ-123` for Jira. Claude adds it when you, the conversation or the merged commits name an issue, and shows it with the message for approval.
 
 ## Cost Method
 
@@ -87,11 +92,21 @@ Other worktrees are left for their own cost commits.
 
 The last two can include usage unrelated to the commit, such as work in another worktree after its last cost commit. The summary after the commit lists it separately, with its own total.
 
-To get the total cost of an issue, add up all trailers with its `worktree`:
+To get the total cost of an issue, first find its commits and the branches they record:
 
 ```bash
-git log --format='%h %(trailers:key=Claude-Cost-Metrics)' | grep '"worktree":".claude/worktrees/my-issue"'
+git log --grep='^Issue: #12$' --format='%h %s%n%(trailers:key=Claude-Cost-Metrics)'
 ```
+
+Then add up all trailers with the issue's `branch`, including those in other commits. This needs [jq](https://jqlang.org):
+
+```bash
+git log --format='%(trailers:key=Claude-Cost-Metrics,valueonly)' | grep '"branch":"my-branch"' | jq -s 'map(.cost[].cost) | add'
+```
+
+For trailers without `branch`, filter by `"worktree":".claude/worktrees/my-issue"` instead. If one branch covers several issues, their costs can't be told apart.
+
+**Reused folders:** a worktree's folder name doesn't identify one piece of work. When you archive a session, Claude Desktop can give its folder to a later session, on a new branch but under the old name. Both then have the same `worktree`, and only `branch` tells them apart. Usage from after the first session's last cost commit is recorded under the second one's branch.
 
 - A subagent with its own temporary worktree is recorded under that worktree, not the one that started it.
 - If two worktrees commit at the same time, both can record the main checkout and removed worktrees. Those trailers then have the same `since`.

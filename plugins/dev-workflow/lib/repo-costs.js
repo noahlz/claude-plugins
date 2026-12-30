@@ -12,6 +12,12 @@
 // Each worktree has its own starting point, so parallel worktrees don't record each other's usage.
 // To count everything exactly once, a message must always go to the same worktree, even after that
 // worktree is removed.
+//
+// A worktree's folder name doesn't identify one piece of work. When a session is archived, Claude Desktop
+// can give its clean folder to a later session, on a new branch but under the old name. Trailers therefore
+// also name the branch. It is only a label: usage is matched by folder, because the transcripts'
+// `gitBranch` is unreliable. Usage from after a session's last cost commit gets the next branch's label if
+// the folder is reused before that usage is recorded.
 
 import os from 'os';
 import path from 'path';
@@ -108,13 +114,13 @@ function messageWorktree({ cwd, prompt }, main, worktreeOf) {
   return named.size === 1 ? [...named][0] : MAIN_CHECKOUT;
 }
 
-/** Time up to which the worktree's usage is recorded, or null. */
-function recordedUntil(trailers, name) {
+/** The trailer that records the worktree's usage up to the latest time, or null. */
+function latestTrailer(trailers, name) {
   return trailers
     .filter(({ worktree }) => worktree === null || worktree === name)
     // Compared as instants because the dates carry different timezone offsets, and not by position
     // in the log because a rebase puts older commits on top
-    .reduce((latest, { date }) => (!latest || Date.parse(date) > Date.parse(latest) ? date : latest), null);
+    .reduce((latest, trailer) => (!latest || Date.parse(trailer.date) > Date.parse(latest.date) ? trailer : latest), null);
 }
 
 /**
@@ -132,10 +138,12 @@ function latestTimestamp(messages) {
  * Compute what each worktree cost since its last cost commit, and the repository in total.
  *
  * @param {object} options - { cwd, mergedBranch, deps } mergedBranch is the branch being merged, if any
- * @returns {Promise<{ sessionId: string, unrecorded: Array<{ worktree: string, since: string|null, until: string|null,
- *   cost: Array, next: boolean }>, cumulative: Array }>}
+ * @returns {Promise<{ sessionId: string, unrecorded: Array<{ worktree: string, branch: string|null,
+ *   since: string|null, until: string|null, cost: Array, next: boolean }>, cumulative: Array }>}
  *   `cost` and `cumulative` are rows from computeCosts. `since` is null when no cost commit covers the
  *   worktree, and `cost` is then all its usage. `until` is the time of the worktree's latest message.
+ *   `branch` is the one checked out in the worktree. If it is removed or detached, `branch` is the one in its
+ *   latest trailer, whose work the leftover usage most likely belongs to, or null.
  *   `next` marks what a cost commit in cwd records: the current worktree, the merged branch's, the main
  *   checkout and removed ones. The last two are recorded by any cost commit, because there may never be one
  *   in the main checkout: fast-forward merges don't make a commit.
@@ -159,15 +167,24 @@ export async function computeRepoCosts({ cwd = process.cwd(), mergedBranch, deps
   ]);
   const byWorktree = Map.groupBy(messages, message => messageWorktree(message, main, worktreeOf));
 
+  const checkedOut = new Map(worktrees.map(({ name, branch }) => [name, branch]));
   const existing = new Set(worktrees.filter(({ exists }) => exists).map(({ name }) => name));
   const merged = mergedBranch && worktrees.find(({ branch }) => branch === mergedBranch)?.name;
   const isNext = (name) => name === current || name === merged || name === MAIN_CHECKOUT || !existing.has(name);
 
   const unrecorded = [...new Set([current, ...[...byWorktree.keys()].sort()])]
     .map(name => {
-      const since = recordedUntil(trailers, name);
+      const last = latestTrailer(trailers, name);
+      const since = last?.date ?? null;
       const own = byWorktree.get(name) ?? [];
-      return { worktree: name, since, until: latestTimestamp(own), cost: computeCosts(own, since), next: isNext(name) };
+      return {
+        worktree: name,
+        branch: checkedOut.get(name) ?? last?.branch ?? null,
+        since,
+        until: latestTimestamp(own),
+        cost: computeCosts(own, since),
+        next: isNext(name)
+      };
     })
     .filter(({ worktree, cost }) => worktree === current || cost.length > 0);
 
@@ -192,7 +209,9 @@ export function formatCostTrailers({ sessionId, unrecorded }) {
 
   return recorded
     // JSON.stringify leaves out undefined values
-    .map(({ worktree, since, until, cost }) => JSON.stringify({ cost, since: since ?? undefined, until, worktree, sessionId }))
+    .map(({ worktree, branch, since, until, cost }) => JSON.stringify({
+      cost, since: since ?? undefined, until, worktree, branch: branch ?? undefined, sessionId
+    }))
     .map(json => `Claude-Cost-Metrics: ${json}`)
     .join('\n');
 }

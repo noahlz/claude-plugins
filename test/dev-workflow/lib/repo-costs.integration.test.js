@@ -454,6 +454,61 @@ describe('lib: repo-costs.js', () => {
     }
   });
 
+  describe('names the branch', () => {
+    const branches = async (options) => {
+      const { unrecorded } = await computeRepoCosts({ cwd: ws.repo, ...options });
+      return Object.fromEntries(unrecorded.map(({ worktree, branch }) => [worktree, branch]));
+    };
+    const FEATURE = '.claude/worktrees/feature';
+    let worktree;
+
+    beforeEach(() => {
+      worktree = ws.addWorktree('feature');
+    });
+
+    it('checked out in each worktree', async () => {
+      ws.git(['switch', '-qc', 'serial']);
+      ws.use(1);
+      ws.useIn(worktree, 10);
+      assert.deepEqual(await branches(), { '.': 'serial', [FEATURE]: 'feature' });
+    });
+
+    it('of each session when a folder is reused on a new branch', async () => {
+      ws.useIn(worktree, 1000);
+      await ws.costMergeOf('feature', worktree);
+      ws.git(['switch', '-q', '--detach'], worktree);
+      ws.git(['switch', '-qc', 'later', 'main'], worktree);
+      ws.useIn(worktree, 300);
+      await ws.costMergeOf('later', worktree);
+
+      const trailers = ws.git(['log', 'main', '--format=%(trailers:key=Claude-Cost-Metrics)']).split('\n').filter(Boolean).map(parseTrailer);
+      assert.deepEqual(
+        trailers.map(({ worktree: name, branch, cost }) => [name, branch, cost[0].in]),
+        [[FEATURE, 'later', 300], [FEATURE, 'feature', 1000]]
+      );
+    });
+
+    const leftovers = {
+      'removed': () => ws.git(['worktree', 'remove', '--force', worktree]),
+      'detached': () => ws.git(['switch', '-q', '--detach'], worktree)
+    };
+    for (const [state, change] of Object.entries(leftovers)) {
+      it(`in the latest trailer of a ${state} worktree`, async () => {
+        ws.useIn(worktree, 1000);
+        await ws.costCommit(worktree);
+        ws.useIn(worktree, 20);
+        change();
+        assert.equal((await branches())[FEATURE], 'feature');
+      });
+    }
+
+    it('as null for a removed worktree without a trailer', async () => {
+      ws.useIn(worktree, 1000);
+      ws.git(['worktree', 'remove', '--force', worktree]);
+      assert.equal((await branches())[FEATURE], null);
+    });
+  });
+
   describe('resolveRepo', () => {
     it('uses the main checkout\'s ID inside a worktree', () => {
       const worktree = ws.addWorktree('feature');
@@ -550,14 +605,14 @@ describe('lib: repo-costs.js', () => {
     const format = (...unrecorded) => formatCostTrailers({ sessionId: '-p', unrecorded });
 
     it('records usage since the last cost commit, with keys in the established order', () => {
-      const trailer = parseTrailer(format({ worktree: '.', since, until, cost: [row(1.5)], next: true }));
+      const trailer = parseTrailer(format({ worktree: '.', branch: 'main', since, until, cost: [row(1.5)], next: true }));
 
-      assert.deepEqual(trailer, { cost: [row(1.5)], since, until, worktree: '.', sessionId: '-p' });
-      assert.deepEqual(Object.keys(trailer), ['cost', 'since', 'until', 'worktree', 'sessionId']);
+      assert.deepEqual(trailer, { cost: [row(1.5)], since, until, worktree: '.', branch: 'main', sessionId: '-p' });
+      assert.deepEqual(Object.keys(trailer), ['cost', 'since', 'until', 'worktree', 'branch', 'sessionId']);
     });
 
-    it('records all usage, without since, when there is no cost commit', () => {
-      const trailer = parseTrailer(format({ worktree: '.', since: null, cost: [row(9)], next: true }));
+    it('leaves out since and branch when they are null', () => {
+      const trailer = parseTrailer(format({ worktree: '.', branch: null, since: null, cost: [row(9)], next: true }));
       assert.deepEqual(trailer, { cost: [row(9)], worktree: '.', sessionId: '-p' });
     });
 
