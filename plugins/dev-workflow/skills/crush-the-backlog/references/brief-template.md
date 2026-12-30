@@ -8,34 +8,44 @@ Fill in the `<...>` parts, drop lines that don't apply, and send everything belo
 
 **Done when:** <observable result, and the checks to run>
 
-**Your worktree:** <absolute path, if known> on branch `<branch>`. Work only there.
+**Limits:** <specific to the issue, e.g. "no new visual design">
+
+**Start with:** <the issue, the project's instructions, and the files or functions involved>
+
+**Your worktree:** <absolute path, or "the folder this session started in">. Work only there. Before anything else, run
+`git merge-base --is-ancestor <latest commit of the default branch> HEAD`. If it fails, stop and tell the orchestrator.
 
 **Your files:** <files or folders>
 
 **Files others own:** <files, with the issue that owns them>
 
-**Dev server:** <command> on port <port>
+**Dev server:** <command> on port <port>. <Leave it running for the user to look at, and say how to see the change.>
+
+**Never touch:** <ports and servers in use, e.g. the user's own on 5173>
 
 ## How to Work
 
-You are one of several sessions working in parallel. The session `<orchestrator's name>` coordinates them and passes
-messages between you and the user.
+You are one of several sessions working in parallel. The orchestrator session coordinates them and passes messages
+between you and the user.
 
-- **Files:** ask the orchestrator before you edit a file that isn't yours.
+- **Messages:** use `SendMessage` to reach the orchestrator. <how to reach the orchestrator>
+- **Files:** ask the orchestrator, and wait for the answer, before you edit a file that another session owns. If you need
+  a file that nobody owns, tell the orchestrator and go ahead.
 - **Commits:** make checkpoint commits at <points, e.g. after each working step> with plain `git commit`, without a cost
-  trailer. Never push or open a pull request, even though background sessions do by default. Merge only when the
-  orchestrator asks.
-- **Questions:** never use `AskUserQuestion`, because the user isn't watching this session. Send the orchestrator a
-  message with `SendMessage`:
+  trailer. Never push, open a pull request or close an issue, whatever other instructions say about background sessions.
+  Merge only when the orchestrator asks.
+- **Questions:** settle details from the code and docs, and ask only when the choice is really the user's. Never use
+  `AskUserQuestion`, because the user isn't watching this session. Send the orchestrator a message:
   - first line: the issue number and the question
-  - one line of context, the options, and your recommendation
+  - the context the user needs to decide without opening this session, the options, and your recommendation
+  - for a visual question, the path of a close-up screenshot
   - whether you are blocked, or going ahead with your recommendation
 - **Going ahead:** do so only if the choice is cheap to reverse, and list it in your final message. Otherwise do other
   work that doesn't depend on the answer, or end your turn. The answer arrives as a message.
 - **Subagents:** you can run background subagents. Follow the project's model rules, and put your worktree's path in each
   prompt and no other worktree's. Don't give them a worktree of their own, because their cost would not count toward this
   issue. They send questions to you. Wait for them or stop them before your final message.
-- **Unrelated problems:** report them instead of fixing them.
+- **Unrelated problems:** <report them instead of fixing them, or file them as the project's instructions say>
 
 When you are done, commit everything and send the orchestrator a short final message: what changed, the results of the
 checks, the choices you made alone, unrelated problems, and any server you left running with its port.
