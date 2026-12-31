@@ -19,7 +19,7 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 |------|--------------|-------------|
 | Choose the batch | Compares the issues for shared code, shared screens and dependencies | Confirm the issues and the number of agents |
 | Start the agents | One session per issue, or per group of small issues on the same code, in Claude Desktop or as terminal background sessions | – |
-| Relay questions | Questions from all agents are in one numbered list | Answer in chat |
+| Relay questions | Questions from all agents are in one numbered list | Answer in chat, or in the agent's own session |
 | Merge | Tests each merge in a throwaway worktree, then merges and records costs with [`commit-with-costs`](../commit-with-costs/README.md) | Approve each merge by name, which also covers the standard commit message |
 | Wrap up | Stops servers and sessions, removes the worktrees of merged branches, and reviews how the run went | Approve removing worktrees and branches, and choose which improvements to make |
 
@@ -28,6 +28,12 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 **Overlapping issues** wait until the one before them is merged. Pairs with little overlap are pointed out, and you can choose to run them together and accept conflicts.
 
 **Choices agents make alone:** an agent can go ahead with its own recommendation if the choice is cheap to reverse. You see these before you approve the merge.
+
+**Issues without a known cause or solution** start with an investigation only. You then choose whether to build the solution in this run or leave the findings as a comment on the issue.
+
+**Feedback in an agent's session** works too, because the agent passes it on. If the branch changes after its merge was tested, the merge is tested again.
+
+**Full test runs** take turns, because several at once can cause false timeouts. A script holds a lock that all worktrees of the repository share.
 
 **Several finished branches:** with two or more waiting, you can have the checks run once on all of them merged together. This is faster, but only the final result is tested, not each merge on its own. You still approve each merge by name.
 

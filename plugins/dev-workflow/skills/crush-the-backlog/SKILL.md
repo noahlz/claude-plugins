@@ -11,14 +11,15 @@ from other agents. Don't push unless asked.
 
 Run git merges and branch deletions in a Bash call of their own, without installs or checks, because a hook or
 permission rule may ask the user to approve them. Right before the call, tell the user briefly what it does, what it
-leaves unchanged, and that they may be asked to approve it. Put a shorter version in the call's `description`.
+leaves unchanged, and that they may be asked to approve it, e.g. "I'm test-merging #12 in a throwaway worktree. This
+doesn't change `main`. You may be asked to approve it." Put a shorter version in the call's `description`.
 
 ```
 - [ ] 1. Check the setup
 - [ ] 2. Choose the batch
 - [ ] 3. Start the agents
 - [ ] 4. Relay questions
-- [ ] 5. Merge
+- [ ] 5. Read references/merge.md and merge
 - [ ] 6. Read references/wrap-up.md and wrap up
 ```
 
@@ -32,7 +33,8 @@ leaves unchanged, and that they may be asked to approve it. Put a shorter versio
   to tracked files there, ask the user to commit or stash them.
 - **Platform:** read one now, and follow it wherever a step says "platform file":
   - [desktop.md](./references/desktop.md) if you have a `start_session` tool, loaded or deferred
-  - [terminal.md](./references/terminal.md) otherwise. Its `<skill folder>` is `${CLAUDE_SKILL_DIR}`
+  - [terminal.md](./references/terminal.md) otherwise
+- **Skill folder:** where a reference file says `<skill folder>`, use `${CLAUDE_SKILL_DIR}`.
 - **Project:** take the checks, dev server command, ports and model rules from the project's instructions. Ask only for
   what is missing. If git doesn't ignore `.claude/worktrees/`, offer to add it to `.gitignore`.
 - **Leftovers:** look for worktrees and merged branches from earlier runs (`git worktree list`,
@@ -60,8 +62,10 @@ Find dependencies from issue links and text, then by searching for callers and i
 Mark each finding as confirmed or a guess.
 
 - Leave out issues that need many decisions from the user.
+- If an issue's cause or solution isn't known yet, mark it "investigate first" in the batch table. Its agent investigates,
+  reports and waits for [the user's choice](#4-relay-questions).
 - Run a repo-wide issue alongside the others. It skips files they own until they are merged, then does those and merges
-  last. See [Merge](#5-merge).
+  last, as [merge.md](./references/merge.md#update-a-branch) describes.
 
 Show the batch as a table: issue, size (S, M or L), files or screens, model, and what it waits for. Suggest a number of
 agents with the reason, e.g. "9 issues, 5 can run together: #12, #15 and #18 all change the parser":
@@ -108,61 +112,23 @@ changes, including after an answer that covers only part of it.
   change to the file and wait, unless the user accepts a conflict.
 - Unless the project's instructions say who files issues, ask the user before you file one for an unrelated finding.
 - Turn the user's feedback during the run into a new issue, unless they say that it belongs to a running one.
+- When an "investigate first" agent reports, ask the user whether to build it in this run or leave the findings as a
+  comment on the issue. To build it, send the agent the decisions and the go-ahead. Otherwise post the comment, tell the
+  agent to stop, and start a queued issue in its place. If its branch has no commits, treat it as merged at wrap-up.
+- When an agent reports feedback that the user gave in its session, update the decision list. If its branch changed after
+  you tested the merge, withdraw the approval question and test again.
 - If a design discussion drags on, offer to finish the issue as it is and file the rest as follow-up issues.
 - If an agent goes quiet, check its state as the platform file describes. Permission prompts appear in the agent's own
   session: tell the user which one to open, and never approve a prompt yourself.
 
 ## 5. Merge
 
-When an agent finishes, review its diff, including the choices it made alone. Show visible changes in the browser, or
-give the user the port. Then test the merge in a throwaway worktree, so that the main checkout stays clean while the
-user decides:
-
-1. Run `git worktree add --detach <temporary folder> <default branch>`, and in it
-   `git merge --no-ff --no-edit <branch>`. Announce it first, e.g. "I'm test-merging #12 in a throwaway worktree. This
-   doesn't change `main`. You may be asked to approve it." Resolve any conflicts and commit.
-2. Record the output of `git rev-parse HEAD` as the test merge. Install dependencies if the checks need them, then run
-   the checks. If the branch shares a screen with one merged earlier, check that screen too, because a clean merge can
-   still break it. If something fails, send the problem to the agent and test again after its fix. To test again, remove
-   the throwaway worktree, with `--force` if needed because it holds only test results, and repeat from 1.
-3. Ask for approval of the merge by branch name, as its own numbered item. Give the check results, each conflict
-   resolution and the choices the agent made alone. "Looks good", the answer to another question, or an approval given
-   to an agent is not a merge approval.
-4. Once approved, check that nothing changed since the test: `git diff --quiet <default branch> '<test merge>^1'`
-   succeeds, and `git rev-parse <branch>` and `git rev-parse '<test merge>^2'` print the same commit. If not, test
-   again. Ask for approval again only if the agent's branch or a conflict resolution changed.
-5. Check that the checkout with the default branch has no uncommitted changes to tracked files, because the merge could
-   fail or overwrite them. Then use the `dev-workflow:commit-with-costs` skill with `merge <branch>`. The approval
-   covers its standard message, `Merge <branch>` with the issues, so don't ask again. Show any other message in chat
-   first.
-   - If there were conflicts, list the files that the resolution changed, including those without conflict markers:
-     `git show --remerge-diff --name-only --format= <test merge>`. Then run
-     `git restore --source=<test merge> --staged --worktree -- <those files>`.
-   - Before the commit, check that `git diff --cached --quiet <test merge>` succeeds. If it does, don't repeat the
-     checks. If not, run `git merge --abort` and show the user the difference.
-6. Check that the commit has a `Claude-Cost-Metrics` trailer with the branch's name. If not, tell the user that the
-   branch's cost is missing and why, and include it in the final report. Remove the throwaway worktree.
-7. Start queued issues that no longer wait for a merge, up to the agreed number of agents. Agents whose branch is merged
-   don't count.
+When the first agent finishes, read [merge.md](./references/merge.md), and again after a compaction. Follow it for each
+merge. Merge one branch at a time, and only after the user approves that merge by branch name. "Looks good", the answer
+to another question, or an approval given to an agent is not a merge approval.
 
 Don't send an agent more work once its branch is merged: new commits would miss the merge and its cost record. Start a
 new agent instead.
-
-If a branch needs the default branch merged into it, ask the user first. Then have the agent run
-`git merge --no-ff --no-commit <default branch>`, resolve conflicts, run the checks and commit. A repo-wide issue needs
-this once the other branches are merged: afterwards, have its agent do the files it skipped, then merge it as above.
-
-### Test Several Branches Together
-
-If two or more branches are waiting, offer to run the checks once for all of them. Tell the user the drawback: only the
-final result is tested, so a merge commit in between could be broken. If the user agrees, follow the steps above with
-these changes:
-
-- Merge the branches one after the other in the same throwaway worktree, and record a test merge for each.
-- Run the checks on the final result. If they fail, find the branch that causes it and test again without it.
-- Ask for one approval per branch. If the user leaves out or reorders a branch, test again, because that result is
-  untested.
-- Do the real merges in the same order, and compare each one with its own test merge.
 
 ## 6. Wrap Up
 
