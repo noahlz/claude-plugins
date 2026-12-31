@@ -63,8 +63,8 @@ between you and the user.
   It runs any command, e.g. `mvn test` or `pytest`. Pass several as `sh -c '<commands>'`. Exit code 75 means that it gave
   up waiting and the tests didn't run: tell the orchestrator and wait for its answer.
 - **Subagents:** you can run background subagents. Follow the project's model rules, and put your worktree's path in each
-  prompt and no other worktree's. Don't give them a worktree of their own, because their cost would not count toward this
-  issue. They send questions to you. Wait for them or stop them before your final message.
+  prompt and no other worktree's. Don't give them a worktree of their own, because their commits and cost would not count
+  toward this issue. They send questions to you. Wait for them or stop them before your final message.
 - **Unrelated problems:** <report them instead of fixing them, or file them as the project's instructions say>
 
 When you are done, commit everything and send the orchestrator your full report, because the user may not read this
