@@ -1,7 +1,7 @@
 If branches are unmerged, first ask for each one whether its agent finishes or stops. To stop it, have it commit its
 work. Keep its branch and worktree, and tell the user where they are. Name one way to continue, so that two sessions
-never work on the same branch: the agent's existing session, or a new one after the existing one is closed. Record the
-choice in the state file. Then, in this order:
+never work on the same branch: the agent's existing session, or a new one after the existing one is closed. Save the
+choice with `run-state.js agent <branch> --status '<text>'`. Then, in this order:
 
 1. Ask each agent to stop its dev server for good, change nothing else and end its turn, then wait until it is idle. If
    its port is still in use by a process that runs in the agent's worktree, record the process ID. Don't kill it yet:
@@ -22,8 +22,8 @@ After a push, offer to close the finished issues, unless the project's instructi
 
 ## Review the Run
 
-Review how this skill worked, so that it can be improved. Use the problems in the state file, the agents' reports and
-this conversation. Look for:
+Review how this skill worked, so that it can be improved. Use the problems that `run-state.js show`
+lists, the agents' reports and this conversation. Look for:
 
 - instructions that were wrong, missing, unclear or contradictory, or that you or an agent didn't follow
 - commands or tool calls that failed or needed a workaround
@@ -40,5 +40,6 @@ Ask which changes to make, and make none without a yes:
 - **Otherwise:** offer to draft an issue for the plugin's repository, without the project's code, names or other private
   details. Show the full text before filing it. Don't edit the installed copy, because updates overwrite it.
 
-Finally, delete the state file unless agents are still running or a branch is unmerged, and propose the next batch,
-without paused issues, with a command the user can paste into a new session: `/crush-the-backlog <issues>`.
+Finally, unless agents are still running, run `run-state.js delete`, which refuses while a branch is unmerged. Then
+propose the next batch, without paused issues, with a command the user can paste into a new session:
+`/crush-the-backlog <issues>`.

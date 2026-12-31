@@ -9,18 +9,25 @@ stays clean while the user decides:
    `git merge --no-ff -m "Merge <branch> (<issues, e.g. #12, #15>)" <branch>`. Resolve any conflicts and run
    `git commit --no-edit --cleanup=strip`. Without cost tracking, this commit becomes the real merge, so add any
    trailers that your git instructions require.
-2. Record the output of `git rev-parse HEAD` as the test merge. Install dependencies if the checks need them, then
+2. Note the output of `git rev-parse HEAD` as the test merge. Install dependencies if the checks need them, then
    [run the checks](#run-the-checks). If the branch shares a screen with one merged earlier, check that screen too,
-   because a clean merge can still break it. If something fails, send the problem to the agent and test again after its
-   fix. To test again, remove the throwaway worktree, with `--force` if needed because it holds only test results, and
-   repeat from 1.
+   because a clean merge can still break it. Save the result:
+   ```bash
+   node "<skill folder>/scripts/run-state.js" tested <branch> --test-merge <test merge> --checks <passed|failed> --note '<results>'
+   ```
+   If something fails, send the problem to the agent and test again after its fix. To test again, remove the throwaway
+   worktree, with `--force` if needed because it holds only test results, and repeat from 1.
 3. Ask for approval of the merge as its own numbered item. Give the check results, each conflict resolution and the
    choices the agent made alone.
-4. Once approved, run this script, which checks that neither branch changed since the test:
+4. Once the user has approved this merge, save the approval, then check that it still applies:
    ```bash
-   node "<skill folder>/scripts/prepare-merge.js" --base <default branch> --branch <branch> --test-merge <test merge>
+   node "<skill folder>/scripts/run-state.js" approve <branch> --test-merge <test merge>
    ```
-   If it says to test again, do so. Ask for approval again only if the agent's branch or a conflict resolution changed.
+   ```bash
+   node "<skill folder>/scripts/prepare-merge.js" --branch <branch>
+   ```
+   If it says to test again, do so, save the result and run it again. Ask for approval again only if it says so. If the
+   user takes an approval back, run `run-state.js withdraw <branch>`.
 5. Do what it prints, in the checkout it names:
    - **Cost tracking off:** run the printed `git merge --ff-only`. It moves the default branch to the tested commit, so
      don't repeat the checks. If git refuses, show the user the error and stop.
@@ -37,8 +44,8 @@ Only when cost tracking is on:
 2. Use the `dev-workflow:commit-with-costs` skill with `merge <branch>`. The approval covers its standard message,
    `Merge <branch>` with the issues, so don't ask again. Show any other message in chat first.
    - If there were conflicts, list the files that the resolution changed, including those without conflict markers:
-     `git show --remerge-diff --name-only --format= <test merge>`. Then run
-     `git restore --source=<test merge> --staged --worktree -- <those files>`.
+     `git show --remerge-diff --name-only --format= <test merge>`, with the test merge that `prepare-merge.js` printed.
+     Then run `git restore --source=<test merge> --staged --worktree -- <those files>`.
    - Before the commit, check that `git diff --cached --quiet <test merge>` succeeds. If it does, don't repeat the
      checks. If not, run `git merge --abort` and show the user the difference.
 3. Check that the commit has a `Claude-Cost-Metrics` trailer with the branch's name. If not, tell the user that the
@@ -73,8 +80,9 @@ If two or more branches are waiting, offer to run the checks once for all of the
 final result is tested, so a merge commit in between could be broken. If the user agrees, follow
 [Merge a Branch](#merge-a-branch) with these changes:
 
-- Merge the branches one after the other in the same throwaway worktree, and record a test merge for each.
-- Run the checks on the final result. If they fail, find the branch that causes it and test again without it.
+- Merge the branches one after the other in the same throwaway worktree, and note a test merge for each.
+- Run the checks on the final result, and save it with `run-state.js tested` for each branch. If they fail, find the
+  branch that causes it and test again without it.
 - Ask for one approval per branch. If the user leaves out or reorders a branch, test again, because that result is
   untested.
 - Do the real merges in the same order, each with its own test merge.

@@ -150,3 +150,34 @@ export function setCostTracking(enabled, options = {}) {
   const result = execGit(['config', '--local', COST_TRACKING_KEY, String(enabled)], options);
   if (result.exitCode !== 0) throw new Error(`Could not save ${COST_TRACKING_KEY}: ${result.stderr.trim()}`);
 }
+
+/**
+ * @param {string} revision
+ * @param {Object} options - { cwd }
+ * @returns {string|null} The commit's full hash, or null when the revision isn't a commit
+ */
+export function resolveCommit(revision, options = {}) {
+  const result = execGit(['rev-parse', '--verify', '--quiet', '--end-of-options', `${revision}^{commit}`], options);
+  return result.exitCode === 0 ? result.stdout.trim() : null;
+}
+
+/**
+ * How many commits of the branch the base doesn't have.
+ * @throws {Error} when git can't compare them, so a failure can't pass for "merged"
+ */
+export function countUnmergedCommits(base, branch, options = {}) {
+  const result = execGit(['rev-list', '--count', `refs/heads/${base}..refs/heads/${branch}`], options);
+  if (result.exitCode !== 0) throw new Error(`Could not compare ${branch} with ${base}: ${result.stderr.trim()}`);
+  return Number(result.stdout);
+}
+
+/**
+ * What a merge commit changed beyond git's own merge result: its conflict resolutions and manual edits.
+ * @returns {string} Empty for a clean merge
+ * @throws {Error} when git can't redo the merge
+ */
+export function showMergeResolution(commit, options = {}) {
+  const result = execGit(['show', '--remerge-diff', '--format=', '--no-color', '--no-ext-diff', commit], options);
+  if (result.exitCode !== 0) throw new Error(`Could not read the merge ${commit}: ${result.stderr.trim()}`);
+  return result.stdout.trim();
+}

@@ -41,6 +41,8 @@ record is made. Use `git -C <worktree>` or a subshell, e.g. `(cd <worktree> && <
 - **Skill folder:** where a reference file says `<skill folder>`, use `${CLAUDE_SKILL_DIR}`.
 - **Project:** take the checks, dev server command, ports and model rules from the project's instructions. Ask only for
   what is missing. If git doesn't ignore `.claude/worktrees/`, offer to add it to `.gitignore`.
+- **Saved run:** run `node "${CLAUDE_SKILL_DIR}/scripts/run-state.js" show`. If it prints a run, ask the user whether to
+  resume it. In a new run, don't start another agent on the issues of its unmerged branches.
 - **Costs:** cost tracking is optional. If the user's prompt says whether to track costs, save that with
   `node "${CLAUDE_SKILL_DIR}/scripts/cost-tracking.js" on` (or `off`) and don't ask. Otherwise run it without an
   argument. On `unset`, ask whether to record each branch's cost in its merge commit, and save the answer the same way.
@@ -98,21 +100,30 @@ Fill in [the brief](./references/brief-template.md) for each agent, then start i
 - Never give an agent a more permissive permission mode than your own.
 - For an agent with several issues, use all their numbers wherever a file says `issue-<number>`, e.g. `issue-12-15`.
 
-This session may be compacted, and a paused branch can wait for days, so keep the state in
-`<main checkout>/.claude/worktrees/crush-the-backlog-state.md`. The main checkout is the first entry of
-`git worktree list`, whatever the current folder is. Leave the file there when you remove worktrees. If it already
-exists, ask the user whether to resume that run. Update it at each change, and after a compaction read it before anything
-else. If the user starts a new run instead, keep the entries for unmerged branches, and don't start another agent on
-their issues. Record:
+### Save the State
 
-- for each agent: session name and ID, issues, branch, worktree, port, owned files and status
-- the agreed number of agents, the queued issues and the decision list below
-- problems with this skill as they happen, for [the review](./references/wrap-up.md#review-the-run)
+This session may be compacted, and a paused branch can wait for days. Save every change with
+`node "${CLAUDE_SKILL_DIR}/scripts/run-state.js" <command>`, and after a compaction run `show` before anything else.
+Never edit `.claude/worktrees/crush-the-backlog-state.json` in the main checkout by hand, and leave it there when you
+remove worktrees.
+
+| When | Command |
+|------|---------|
+| Before the first agent starts | `start --base <default branch> --agents <number>`. To replace a saved run, add `--new`, which keeps its unmerged branches |
+| The agreed number of agents changes | `agents <number>` |
+| An issue has to wait | `queue <issue> --after <issue> --note '<text>'`, or `unqueue <issue>` to drop it |
+| An agent started, or its details changed | `agent <branch> --issue <number> --session '<name and ID>' --port <port> --status '<text>'`. Also removes its issues from the queue |
+| An agent gets or gives up a file | `agent <branch> --file <path>` or `--drop-file <path>` |
+| A question is opened or settled | `ask '<question>'`, which prints its number, or `settle <number>` |
+| This skill causes a problem | `problem '<text>'`, for [the review](./references/wrap-up.md#review-the-run) |
+
+Repeat `--issue`, `--after`, `--file` and `--drop-file` for several values. `show` adds each branch's latest commit,
+worktree and merge status from git, so don't save those.
 
 ## 4. Relay Questions
 
-Keep one numbered list of open decisions: questions and merge approvals, with blocked agents first. Show it when it
-changes, including after an answer that covers only part of it.
+Keep one list of open decisions: questions and merge approvals, with blocked agents first. Number them as `ask` does.
+Show the list when it changes, including after an answer that covers only part of it.
 
 - Give each question with its context and your own recommendation.
 - If a message changes nothing, e.g. it repeats a report or crossed with your answer, say so in one line and don't ask
@@ -132,7 +143,7 @@ changes, including after an answer that covers only part of it.
   comment on the issue. To build it, send the agent the decisions and the go-ahead. Otherwise post the comment, tell the
   agent to stop, and start a queued issue in its place. If its branch has no commits, treat it as merged at wrap-up.
 - When an agent reports feedback that the user gave in its session, update the decision list. If its branch changed after
-  you tested the merge, withdraw the approval question and test again. If it reports a decision about another issue, tell
+  you tested the merge, settle the approval question and test again. If it reports a decision about another issue, tell
   the agent working on that issue.
 - If a design discussion drags on, offer to finish the issue as it is and file the rest as follow-up issues.
 - If an agent goes quiet, check its state as the platform file describes. Permission prompts appear in the agent's own
