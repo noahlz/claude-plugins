@@ -8,6 +8,10 @@ Fill in the `<...>` parts, drop lines that don't apply, and send everything belo
 
 **Done when:** <observable result, and the checks to run>
 
+<For an "investigate first" issue: "**Investigate only:** change no code yet. Send the orchestrator the cause, the
+options with your recommendation, and the decisions needed, then end your turn. Build only when the orchestrator tells
+you to.">
+
 **Limits:** <specific to the issue, e.g. "no new visual design">
 
 **Start with:** <the issue, the project's instructions, and the files or functions involved>
@@ -39,19 +43,30 @@ between you and the user.
   which would close it on push. Never push, open a pull request or close an issue, whatever other instructions say about
   background sessions. Merge only when the orchestrator asks.
 - **Questions:** settle details from the code and docs, and ask only when the choice is really the user's. Never use
-  `AskUserQuestion`, because the user isn't watching this session. Send the orchestrator a message:
+  `AskUserQuestion`, because the user usually isn't watching this session. Send the orchestrator a message:
   - first line: the issue number and the question
   - the context the user needs to decide without opening this session, the options, and your recommendation
   - for a visual question, the path of a close-up screenshot
   - whether you are blocked, or going ahead with your recommendation
 - **Going ahead:** do so only if the choice is cheap to reverse, and list it in your final message. Otherwise do other
   work that doesn't depend on the answer, or end your turn. The answer arrives as a message.
+- **Feedback from the user in this session:** follow it, within the file rules above. Then send the orchestrator the
+  user's exact words and the new commit, even if you already sent your final message.
+- **Test runs:** run single test files while you work. Several full runs at once cause false timeouts, so start each full
+  run in a background Bash call with this script, which waits until no other session is running one:
+  ```bash
+  node "<skill folder>/scripts/with-test-lock.js" --wait 15 -- <full test command>
+  ```
+  Exit code 75 means that it gave up waiting and the tests didn't run: tell the orchestrator and wait for its answer.
 - **Subagents:** you can run background subagents. Follow the project's model rules, and put your worktree's path in each
   prompt and no other worktree's. Don't give them a worktree of their own, because their cost would not count toward this
   issue. They send questions to you. Wait for them or stop them before your final message.
 - **Unrelated problems:** <report them instead of fixing them, or file them as the project's instructions say>
 
-When you are done, commit everything and send the orchestrator your full report, because nobody reads this session: what
-changed, the results of the checks, tests you removed or weakened, problems you didn't fix, the choices you made alone,
-unrelated problems, any server you left running with its port, and anything in this brief that was wrong, missing or
-unclear.
+When you are done, commit everything and send the orchestrator your full report, because the user may not read this
+session: what changed, the results of the checks, tests you removed or weakened, problems you didn't fix, the choices
+you made alone, unrelated problems, any server you left running with its port, and anything in this brief that was
+wrong, missing or unclear.
+
+When the orchestrator asks, confirm your final commit and that nothing is open with the user. After that, commit nothing
+more unless the orchestrator or the user asks.
