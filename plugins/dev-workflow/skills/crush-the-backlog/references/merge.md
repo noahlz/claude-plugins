@@ -6,7 +6,9 @@ will commit nothing more unless asked. Once it has, test the merge in a throwawa
 stays clean while the user decides:
 
 1. Run `git worktree add --detach <temporary folder> <default branch>`, and in it
-   `git merge --no-ff --no-edit <branch>`. Resolve any conflicts and commit.
+   `git merge --no-ff -m "Merge <branch> (<issues, e.g. #12, #15>)" <branch>`. Resolve any conflicts and run
+   `git commit --no-edit --cleanup=strip`. Without cost tracking, this commit becomes the real merge, so add any
+   trailers that your git instructions require.
 2. Record the output of `git rev-parse HEAD` as the test merge. Install dependencies if the checks need them, then
    [run the checks](#run-the-checks). If the branch shares a screen with one merged earlier, check that screen too,
    because a clean merge can still break it. If something fails, send the problem to the agent and test again after its
@@ -14,22 +16,33 @@ stays clean while the user decides:
    repeat from 1.
 3. Ask for approval of the merge as its own numbered item. Give the check results, each conflict resolution and the
    choices the agent made alone.
-4. Once approved, check that nothing changed since the test: `git diff --quiet <default branch> '<test merge>^1'`
-   succeeds, and `git rev-parse <branch>` and `git rev-parse '<test merge>^2'` print the same commit. If not, test
-   again. Ask for approval again only if the agent's branch or a conflict resolution changed.
-5. Check that the checkout with the default branch has no uncommitted changes to tracked files, because the merge could
-   fail or overwrite them. Then use the `dev-workflow:commit-with-costs` skill with `merge <branch>`. The approval
-   covers its standard message, `Merge <branch>` with the issues, so don't ask again. Show any other message in chat
-   first.
+4. Once approved, run this script, which checks that neither branch changed since the test:
+   ```bash
+   node "<skill folder>/scripts/prepare-merge.js" --base <default branch> --branch <branch> --test-merge <test merge>
+   ```
+   If it says to test again, do so. Ask for approval again only if the agent's branch or a conflict resolution changed.
+5. Do what it prints, in the checkout it names:
+   - **Cost tracking off:** run the printed `git merge --ff-only`. It moves the default branch to the tested commit, so
+     don't repeat the checks. If git refuses, show the user the error and stop.
+   - **Cost tracking on:** follow [Merge with Costs](#merge-with-costs).
+6. Remove the throwaway worktree.
+7. Start queued issues that no longer wait for a merge, up to the agreed number of agents. Agents whose branch is merged
+   or whose issue was left as a comment don't count.
+
+## Merge with Costs
+
+Only when cost tracking is on:
+
+1. Check that the checkout has no uncommitted changes to tracked files, because the merge could fail or overwrite them.
+2. Use the `dev-workflow:commit-with-costs` skill with `merge <branch>`. The approval covers its standard message,
+   `Merge <branch>` with the issues, so don't ask again. Show any other message in chat first.
    - If there were conflicts, list the files that the resolution changed, including those without conflict markers:
      `git show --remerge-diff --name-only --format= <test merge>`. Then run
      `git restore --source=<test merge> --staged --worktree -- <those files>`.
    - Before the commit, check that `git diff --cached --quiet <test merge>` succeeds. If it does, don't repeat the
      checks. If not, run `git merge --abort` and show the user the difference.
-6. Check that the commit has a `Claude-Cost-Metrics` trailer with the branch's name. If not, tell the user that the
-   branch's cost is missing and why, and include it in the final report. Remove the throwaway worktree.
-7. Start queued issues that no longer wait for a merge, up to the agreed number of agents. Agents whose branch is merged
-   or whose issue was left as a comment don't count.
+3. Check that the commit has a `Claude-Cost-Metrics` trailer with the branch's name. If not, tell the user that the
+   branch's cost is missing and why, and include it in the final report.
 
 ## Run the Checks
 
@@ -64,4 +77,4 @@ final result is tested, so a merge commit in between could be broken. If the use
 - Run the checks on the final result. If they fail, find the branch that causes it and test again without it.
 - Ask for one approval per branch. If the user leaves out or reorders a branch, test again, because that result is
   untested.
-- Do the real merges in the same order, and compare each one with its own test merge.
+- Do the real merges in the same order, each with its own test merge.

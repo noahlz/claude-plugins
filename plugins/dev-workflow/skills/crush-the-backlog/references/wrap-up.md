@@ -11,8 +11,8 @@ work. Keep its branch and worktree, and tell the user where they are. Then, in t
    it.
 4. If a process recorded in 1 still uses its port and its session is closed, stop it.
 5. Ask before running `git branch -d` for merged branches.
-6. Report the issues finished, the cost per branch, the choices agents made alone, new issues and anything left
-   unmerged.
+6. Report the issues finished, the cost per branch if costs are tracked, the choices agents made alone, new issues and
+   anything left unmerged.
 
 After a push, offer to close the finished issues, unless the project's instructions say how to close them.
 

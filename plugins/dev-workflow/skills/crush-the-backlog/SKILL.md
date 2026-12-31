@@ -1,7 +1,7 @@
 ---
 name: crush-the-backlog
 description: Work through GitHub issues with parallel sessions, one worktree each, while the user answers questions and approves merges in this session.
-argument-hint: "[issue ...]"
+argument-hint: "[issue ...] [track costs | no costs]"
 disable-model-invocation: true
 ---
 
@@ -37,6 +37,10 @@ doesn't change `main`. You may be asked to approve it." Put a shorter version in
 - **Skill folder:** where a reference file says `<skill folder>`, use `${CLAUDE_SKILL_DIR}`.
 - **Project:** take the checks, dev server command, ports and model rules from the project's instructions. Ask only for
   what is missing. If git doesn't ignore `.claude/worktrees/`, offer to add it to `.gitignore`.
+- **Costs:** cost tracking is optional. If the user's prompt says whether to track costs, save that with
+  `node "${CLAUDE_SKILL_DIR}/scripts/cost-tracking.js" on` (or `off`) and don't ask. Otherwise run it without an
+  argument. On `unset`, ask whether to record each branch's cost in its merge commit, and save the answer the same way.
+  On `on` or `off`, don't ask, but name the setting when you show the batch.
 - **Leftovers:** look for worktrees and merged branches from earlier runs (`git worktree list`,
   `git branch --merged <default branch>`). Leave out any that a running session uses, checked as the platform file
   describes. A new branch without commits also counts as merged, so list those separately as possibly in use. Remove
@@ -127,8 +131,7 @@ When the first agent finishes, read [merge.md](./references/merge.md), and again
 merge. Merge one branch at a time, and only after the user approves that merge by branch name. "Looks good", the answer
 to another question, or an approval given to an agent is not a merge approval.
 
-Don't send an agent more work once its branch is merged: new commits would miss the merge and its cost record. Start a
-new agent instead.
+Don't send an agent more work once its branch is merged: new commits would miss the merge. Start a new agent instead.
 
 ## 6. Wrap Up
 

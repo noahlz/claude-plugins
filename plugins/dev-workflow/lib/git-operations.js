@@ -123,3 +123,30 @@ export function listWorktrees(options = {}) {
       exists: !attributes.some(line => line.startsWith('prunable'))
     }));
 }
+
+const COST_TRACKING_KEY = 'crush-the-backlog.trackCosts';
+
+/**
+ * Whether crush-the-backlog records costs in this repository. Kept in the repository's git config, which all
+ * worktrees share and which is never committed.
+ * @param {Object} options - { cwd }
+ * @returns {boolean|null} null when the user hasn't chosen yet
+ * @throws {Error} outside a repository, or when the value isn't a boolean
+ */
+export function getCostTracking(options = {}) {
+  const result = execGit(['config', '--local', '--type=bool', '--get', COST_TRACKING_KEY], options);
+  if (result.exitCode === 0) return result.stdout.trim() === 'true';
+  // git exits with 1 when the key is unset, and with higher codes for real errors
+  if (result.exitCode === 1) return null;
+  throw new Error(`Could not read ${COST_TRACKING_KEY}: ${result.stderr.trim()}`);
+}
+
+/**
+ * @param {boolean} enabled
+ * @param {Object} options - { cwd }
+ * @throws {Error} when git can't write the setting
+ */
+export function setCostTracking(enabled, options = {}) {
+  const result = execGit(['config', '--local', COST_TRACKING_KEY, String(enabled)], options);
+  if (result.exitCode !== 0) throw new Error(`Could not save ${COST_TRACKING_KEY}: ${result.stderr.trim()}`);
+}
