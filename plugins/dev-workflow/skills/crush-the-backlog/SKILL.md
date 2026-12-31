@@ -94,10 +94,12 @@ Fill in [the brief](./references/brief-template.md) for each agent, then start i
 - Never give an agent a more permissive permission mode than your own.
 - For an agent with several issues, use all their numbers wherever a file says `issue-<number>`, e.g. `issue-12-15`.
 
-This session may be compacted, so keep the state in `${TMPDIR:-/tmp}/crush-the-backlog-<repository folder>.md`. If the
-file already exists, ask the user whether to resume that run. Update it at each change, and after a compaction read it
-before anything else. If the user starts a new run instead, keep the entries for unmerged branches, and don't start
-another agent on their issues. Record:
+This session may be compacted, and a paused branch can wait for days, so keep the state in
+`<main checkout>/.claude/worktrees/crush-the-backlog-state.md`. The main checkout is the first entry of
+`git worktree list`, whatever the current folder is. Leave the file there when you remove worktrees. If it already
+exists, ask the user whether to resume that run. Update it at each change, and after a compaction read it before anything
+else. If the user starts a new run instead, keep the entries for unmerged branches, and don't start another agent on
+their issues. Record:
 
 - for each agent: session name and ID, issues, branch, worktree, port, owned files and status
 - the agreed number of agents, the queued issues and the decision list below

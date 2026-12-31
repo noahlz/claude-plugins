@@ -39,7 +39,7 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 
 **Permission prompts** appear in the agent's own session. Claude tells you which one to open: in the sidebar in Claude Desktop, or with `claude attach <id>` in the terminal.
 
-**Unmerged branches** keep their worktree at the end of the run. Claude names one session to continue each of them in, and remembers them for the next run.
+**Unmerged branches** keep their worktree at the end of the run. Claude names one session to continue each of them in, and records them for the next run in `.claude/worktrees/crush-the-backlog-state.md` in the main checkout. Don't delete that file while a branch is unmerged.
 
 **Run review:** at the end, Claude lists problems with the skill itself, such as unclear instructions or failed commands, and suggests fixes. It changes or files nothing without your approval.
 
