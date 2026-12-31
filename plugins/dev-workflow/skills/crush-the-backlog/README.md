@@ -36,3 +36,14 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 **Run review:** at the end, Claude lists problems with the skill itself, such as unclear instructions or failed commands, and suggests fixes. It changes or files nothing without your approval.
 
 Nothing is pushed unless you ask. After a push, Claude offers to close the finished issues.
+
+## When to Use Claude Projects Instead
+
+[Claude Projects](https://code.claude.com/docs/en/claude-projects) (beta) also runs parallel sessions from one conversation, in the cloud by default.
+
+| Use | When |
+|-----|------|
+| This skill | You have a batch of issues that may overlap, and want to merge locally in a tested order and record the cost of each branch |
+| A project | The work is ongoing, the issues are mostly independent, and you merge through GitHub pull requests with good CI |
+
+A project keeps working while your laptop is closed, and can fix CI failures and respond to review comments. Its documentation doesn't describe checking issues for overlap, ordering merges or resolving conflicts between threads. Cloud threads also don't use your local hooks or permission rules.
