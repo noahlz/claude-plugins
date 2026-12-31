@@ -34,7 +34,8 @@ message began, such as the one that approves a merge.
 - **Messages:** an agent's message starts a turn here. The app's own note at the end of an agent's turn may not, while
   other agents are still working. The brief therefore has agents send questions and the final message themselves.
 - **State:** if an agent goes quiet, call `list_sessions` with `{"linked": true}`. `needs_input` means that it waits on the
-  user, e.g. on a permission prompt. Link the session for the user as `[<title>](#<local_… ID>)`.
+  user, e.g. on a permission prompt or a question. Link the session for the user as `[<title>](#<local_… ID>)`. If it is
+  a question, don't ask it here too: list it as a statement with the link, and offer to pass the answer on.
 
 ## Close an Agent
 

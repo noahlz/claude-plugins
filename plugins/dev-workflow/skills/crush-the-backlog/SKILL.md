@@ -14,6 +14,10 @@ permission rule may ask the user to approve them. Right before the call, tell th
 leaves unchanged, and that they may be asked to approve it, e.g. "I'm test-merging #12 in a throwaway worktree. This
 doesn't change `main`. You may be asked to approve it." Put a shorter version in the call's `description`.
 
+Never `cd` into an agent's worktree: the current folder carries over to later calls, and it decides where a merge or cost
+record is made. Use `git -C <worktree>` or a subshell, e.g. `(cd <worktree> && <command>)`. Run merges and
+`dev-workflow:commit-with-costs` in the checkout that gets the commit.
+
 ```
 - [ ] 1. Check the setup
 - [ ] 2. Choose the batch
@@ -40,7 +44,8 @@ doesn't change `main`. You may be asked to approve it." Put a shorter version in
 - **Leftovers:** look for worktrees and merged branches from earlier runs (`git worktree list`,
   `git branch --merged <default branch>`). Leave out any that a running session uses, checked as the platform file
   describes. A new branch without commits also counts as merged, so list those separately as possibly in use. Remove
-  only the ones the user agrees to, without force.
+  only the ones the user agrees to, without force. Before asking, check them for ignored files as
+  [wrap-up.md](./references/wrap-up.md), step 2, describes.
 
 ## 2. Choose the Batch
 
@@ -89,9 +94,12 @@ Fill in [the brief](./references/brief-template.md) for each agent, then start i
 - Never give an agent a more permissive permission mode than your own.
 - For an agent with several issues, use all their numbers wherever a file says `issue-<number>`, e.g. `issue-12-15`.
 
-This session may be compacted, so keep the state in `${TMPDIR:-/tmp}/crush-the-backlog-<repository folder>.md`. If the
-file already exists, ask the user whether to resume that run. Update it at each change, and after a compaction read it
-before anything else. Record:
+This session may be compacted, and a paused branch can wait for days, so keep the state in
+`<main checkout>/.claude/worktrees/crush-the-backlog-state.md`. The main checkout is the first entry of
+`git worktree list`, whatever the current folder is. Leave the file there when you remove worktrees. If it already
+exists, ask the user whether to resume that run. Update it at each change, and after a compaction read it before anything
+else. If the user starts a new run instead, keep the entries for unmerged branches, and don't start another agent on
+their issues. Record:
 
 - for each agent: session name and ID, issues, branch, worktree, port, owned files and status
 - the agreed number of agents, the queued issues and the decision list below
@@ -105,6 +113,10 @@ changes, including after an answer that covers only part of it.
 - Give each question with its context and your own recommendation.
 - If a message changes nothing, e.g. it repeats a report or crossed with your answer, say so in one line and don't ask
   the user again.
+- Before you repeat a question about an issue, read the issue again, because the user may have settled it in an agent's
+  session.
+- If an agent already waits for the user's answer in its own session, don't ask the question too. List it as a statement
+  with a link to that session, or the command that opens it, and offer to pass the answer on.
 - Pass on the answer in the user's exact words. Mark any interpretation as yours. A later answer replaces an earlier
   one.
 - When an agent asks for a file that another one owns, allow it or have the agent wait. When it takes a file that nobody
@@ -116,7 +128,8 @@ changes, including after an answer that covers only part of it.
   comment on the issue. To build it, send the agent the decisions and the go-ahead. Otherwise post the comment, tell the
   agent to stop, and start a queued issue in its place. If its branch has no commits, treat it as merged at wrap-up.
 - When an agent reports feedback that the user gave in its session, update the decision list. If its branch changed after
-  you tested the merge, withdraw the approval question and test again.
+  you tested the merge, withdraw the approval question and test again. If it reports a decision about another issue, tell
+  the agent working on that issue.
 - If a design discussion drags on, offer to finish the issue as it is and file the rest as follow-up issues.
 - If an agent goes quiet, check its state as the platform file describes. Permission prompts appear in the agent's own
   session: tell the user which one to open, and never approve a prompt yourself.
