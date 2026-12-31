@@ -21,9 +21,8 @@ Call `start_session` with:
 
 Leave out `permission_mode`: the agent inherits yours.
 
-The brief has the agent read `agent-rules.md`, which is outside its worktree. In `default` and `acceptEdits` mode, that
-needs the user's approval unless a `Read` permission rule covers the skill folder. In those modes without such a rule,
-or if you don't know the mode, put the file's text at the end of the brief instead of the line that points to it.
+In `default` or `acceptEdits` mode, put the text of [agent-rules.md](./agent-rules.md) in the brief instead of the line
+that points to it, unless a `Read` permission rule covers the skill folder. Reading it would need the user's approval.
 
 The app can cut the worktree from `origin/<default branch>` even when you pass the local branch, so it can lack merges
 that aren't pushed yet. The agent starts immediately, so you can't check first. The brief has it check and fast-forward.
