@@ -1,5 +1,16 @@
 # Changelog
 
+# 0.16.2
+- Added: `crush-the-backlog` starts issues without a known cause or solution with an investigation only, then asks whether to build the solution or leave the findings as a comment on the issue (#74)
+- Changed: agents in `crush-the-backlog` take turns with full test runs, using a lock that all worktrees of the repository share, because several at once can cause false timeouts (#74)
+- Changed: `crush-the-backlog` agents accept feedback in their own session and pass it on, and a merge is tested again if its branch changed after the test (#74)
+- Changed: cost tracking in `crush-the-backlog` is optional – add "track costs" or "no costs" to the prompt, or it asks once and saves the answer for the repository (#75)
+- Changed: without cost tracking, `crush-the-backlog` fast-forwards the default branch to the merge commit that was tested (#75)
+- Changed: `crush-the-backlog` keeps its state file in `.claude/worktrees/` in the main checkout while a branch is unmerged, and names one session to continue that branch in (#77)
+- Fixed: `crush-the-backlog` names git-ignored files worth keeping, such as `.env`, before it asks to remove a worktree, and offers to copy them (#77)
+- Fixed: `crush-the-backlog` could ask the same question in two sessions, or ask again about an issue already decided in an agent's session (#77)
+- Fixed: `crush-the-backlog` could run merges and cost records in the wrong folder after entering an agent's worktree (#77)
+
 # 0.16.1
 - Announce merges that may need approval in the crush-the-backlog skill
 
