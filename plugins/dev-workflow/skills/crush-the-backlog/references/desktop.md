@@ -1,7 +1,8 @@
 # Claude Desktop
 
-The session tools can be deferred. Load `start_session`, `get_session`, `list_sessions` and `archive_session`, and follow
-their descriptions where they differ from this file. Address sessions by their `local_…` ID, because titles can change.
+The session tools can be deferred. Load `start_session`, `get_session`, `list_sessions`, `list_events` and
+`archive_session`, and follow their descriptions where they differ from this file. Address sessions by their `local_…`
+ID, because titles can change.
 
 ## Start an Agent
 
@@ -20,6 +21,9 @@ Call `start_session` with:
 
 Leave out `permission_mode`: the agent inherits yours.
 
+In `default` or `acceptEdits` mode, put the text of [agent-rules.md](./agent-rules.md) in the brief instead of the line
+that points to it, unless a `Read` permission rule covers the skill folder. Reading it would need the user's approval.
+
 The app can cut the worktree from `origin/<default branch>` even when you pass the local branch, so it can lack merges
 that aren't pushed yet. The agent starts immediately, so you can't check first. The brief has it check and fast-forward.
 Read its real branch and worktree from `get_session` and record them.
@@ -33,6 +37,8 @@ message began, such as the one that approves a merge.
 
 - **Messages:** an agent's message starts a turn here. The app's own note at the end of an agent's turn may not, while
   other agents are still working. The brief therefore has agents send questions and the final message themselves.
+- **Missing report:** if an agent finished without sending its report, read it with `list_events`. The app's note can
+  quote only a later, shorter message.
 - **State:** if an agent goes quiet, call `list_sessions` with `{"linked": true}`. `needs_input` means that it waits on the
   user, e.g. on a permission prompt or a question. Link the session for the user as `[<title>](#<local_… ID>)`. If it is
   a question, don't ask it here too: list it as a statement with the link, and offer to pass the answer on.
