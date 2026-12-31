@@ -1,11 +1,12 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { setupTestEnv, teardownTestEnv, execGit, execNodeScript, getPluginScriptPath } from '../../lib/helpers.js';
 import { setupGitRepo } from '../commit-with-costs/helpers.js';
 
 const SCRIPT = getPluginScriptPath('dev-workflow', 'crush-the-backlog', 'start-agent.js');
+const RULES = readFileSync(join(dirname(SCRIPT), '..', 'references', 'agent-rules.md'), 'utf8').trim();
 const BRIEF = 'Fix #12.\n\nDon\'t run "$(whoami)" or `ls`; --bg is only text here.';
 
 describe('crush-the-backlog: start-agent.js integration tests', () => {
@@ -78,10 +79,10 @@ ${body}
     assert.equal(claudeCall().cwd, worktree());
   });
 
-  it('passes the brief unchanged as the last argument', () => {
+  it('passes the brief unchanged, followed by the rules for all agents, as the last argument', () => {
     start();
 
-    assert.deepEqual(claudeCall().args, ['--bg', '--name', 'issue-12', BRIEF]);
+    assert.deepEqual(claudeCall().args, ['--bg', '--name', 'issue-12', `${BRIEF}\n\n${RULES}`]);
   });
 
   it('passes the model and permission mode', () => {

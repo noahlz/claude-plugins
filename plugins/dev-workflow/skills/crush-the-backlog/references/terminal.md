@@ -9,7 +9,8 @@ node "<skill folder>/scripts/start-agent.js" --name issue-<number> --base <defau
 ```
 
 It creates the worktree `.claude/worktrees/issue-<number>` on a branch of the same name from the local default branch,
-starts a background session in it, and prints the session's ID.
+starts a background session in it, and prints the session's ID. It adds [agent-rules.md](./agent-rules.md) to the brief,
+so don't repeat the rules.
 
 Always pass your own permission mode, and ask the user if you don't know it. Without it, the agent uses the configured
 default, which can be more permissive than yours. Messages between sessions in different modes can also be held for

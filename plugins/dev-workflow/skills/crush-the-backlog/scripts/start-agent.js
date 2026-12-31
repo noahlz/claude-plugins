@@ -3,7 +3,7 @@
 // Usage: start-agent.js --name <name> --base <branch> --brief <file> [--model <model>] [--permission-mode <mode>]
 //
 // Creates .claude/worktrees/<name> on a new branch <name> from the local <base>, then starts a background
-// session in it with the brief as its prompt. Prints the worktree's path and what `claude --bg` prints.
+// session in it with the brief and references/agent-rules.md as its prompt. Prints the worktree's path and what `claude --bg` prints.
 //
 // The worktree is created here because one that Claude Code creates starts from the remote's default
 // branch by default, and would miss merges that aren't pushed yet.
@@ -13,8 +13,12 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { listWorktrees } from '../../../lib/git-operations.js';
+
+// Added to the prompt here, because reading a file outside its worktree can need the user's approval
+const RULES_FILE = fileURLToPath(new URL('../references/agent-rules.md', import.meta.url));
 
 function run(command, args, cwd) {
   const { status, stdout, stderr, error } = spawnSync(command, args, { cwd, encoding: 'utf8' });
@@ -60,8 +64,9 @@ function undo({ name, worktree, start, main }, cause) {
 }
 
 function startAgent({ name, base, brief, model, 'permission-mode': permissionMode }) {
-  const prompt = readFileSync(brief, 'utf8').trim();
-  if (!prompt) throw new Error(`The brief ${brief} is empty`);
+  const issueBrief = readFileSync(brief, 'utf8').trim();
+  if (!issueBrief) throw new Error(`The brief ${brief} is empty`);
+  const prompt = `${issueBrief}\n\n${readFileSync(RULES_FILE, 'utf8').trim()}`;
 
   const main = listWorktrees()[0]?.path;
   if (!main) throw new Error('Not in a git repository');

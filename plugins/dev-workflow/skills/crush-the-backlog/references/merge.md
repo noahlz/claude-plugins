@@ -1,9 +1,10 @@
 ## Merge a Branch
 
 When an agent finishes, review its diff, including the choices it made alone. Show visible changes in the browser, or
-give the user the port. Then ask the agent to confirm its final commit, that nothing is open with the user, and that it
-will commit nothing more unless asked. Once it has, test the merge in a throwaway worktree, so that the main checkout
-stays clean while the user decides:
+give the user the port. If its report names a drawback that the user hasn't accepted, e.g. a slower or worse result, ask
+the user what is acceptable before you test. If the report doesn't confirm its final commit and that nothing is open
+with the user, ask the agent. Then test the merge in a throwaway worktree, so that the main checkout stays clean while
+the user decides:
 
 1. Run `git worktree add --detach <temporary folder> <default branch>`, and in it
    `git merge --no-ff -m "Merge <branch> (<issues, e.g. #12, #15>)" <branch>`. Resolve any conflicts and run
