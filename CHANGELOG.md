@@ -1,5 +1,8 @@
 # Changelog
 
+# 0.16.0
+- Added new skill: /crush-the-backlog
+
 # 0.15.2
 - Added: `commit-with-costs` adds an `Issue` trailer for each issue you, the conversation or the merged commits name, so costs can be traced to issues (#71)
 - Changed: cost trailers have a new `branch` field, which tells apart worktrees that reuse a folder name (#71)
