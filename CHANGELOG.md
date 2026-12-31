@@ -1,5 +1,8 @@
 # Changelog
 
+# 0.16.1
+- Announce merges that may need approval in the crush-the-backlog skill
+
 # 0.16.0
 - Added new skill: /crush-the-backlog
 
