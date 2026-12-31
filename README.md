@@ -44,6 +44,7 @@ Workflows for common development tasks.
 | Skill | Description | Slash Command |
 |-------|-------------|---------------|
 | [`commit-with-costs`](./plugins/dev-workflow/skills/commit-with-costs/SKILL.md) | Add the cost since the last cost commit, tracked per worktree, to a commit as a trailer, and optionally merge the branch without a PR. Claude Code does the rest. | `/commit-with-costs [merge <branch>]` |
+| [`crush-the-backlog`](./plugins/dev-workflow/skills/crush-the-backlog/SKILL.md) | Work through GitHub issues with parallel sessions, one worktree each. You answer their questions and approve merges in one session. | `/crush-the-backlog [issue ...]` |
 | [`view-cost-metrics`](./plugins/dev-workflow/skills/view-cost-metrics/SKILL.md) | Display the cost of each worktree without creating a commit. | `/view-cost-metrics [ext]` |
 | [`check-claude-changelog`](./plugins/dev-workflow/skills/check-claude-changelog/SKILL.md) | Check Claude Code changelog for updates since your last commit, with relevance scoring. | `/check-claude-changelog [since <version>]` |
 | [`update-changelog`](./plugins/dev-workflow/skills/update-changelog/SKILL.md) | Inspect commits since last release and compose changelog entries matching your project's format. | `/update-changelog` |

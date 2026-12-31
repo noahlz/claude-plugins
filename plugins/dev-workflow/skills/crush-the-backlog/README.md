@@ -1,0 +1,38 @@
+# crush-the-backlog
+
+Works through a GitHub issue backlog with several Claude Code sessions in parallel, each in its own git worktree. You stay in one session: it chooses issues that can run together, passes questions on to you, and merges one branch at a time after you approve it.
+
+## Usage
+
+```
+/crush-the-backlog
+/crush-the-backlog 12 15 18
+```
+
+Run it from the default branch, because agents start from that branch and merge into it. On another branch, it warns you and asks before it continues. Without issue numbers, it considers all open issues. Only you can start it, because it starts several sessions that each use tokens.
+
+Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, in the terminal, a Claude Code version with [background sessions](https://code.claude.com/docs/en/agent-view). Add `.claude/worktrees/` to `.gitignore`.
+
+## How It Works
+
+| Step | What happens | What you do |
+|------|--------------|-------------|
+| Choose the batch | Compares the issues for shared code, shared screens and dependencies | Confirm the issues and the number of agents |
+| Start the agents | One session per issue, or per group of small issues on the same code, in Claude Desktop or as terminal background sessions | – |
+| Relay questions | Questions from all agents are in one numbered list | Answer in chat |
+| Merge | Tests each merge in a throwaway worktree, then merges and records costs with [`commit-with-costs`](../commit-with-costs/README.md) | Approve each merge by name, which also covers the standard commit message |
+| Wrap up | Stops servers and sessions, removes the worktrees of merged branches, and reviews how the run went | Approve removing worktrees and branches, and choose which improvements to make |
+
+**Number of agents:** it usually suggests 4–6, or fewer if the issues overlap. You can choose any number. With 10 or more, your answers and merges are likely to be the bottleneck.
+
+**Overlapping issues** wait until the one before them is merged. Pairs with little overlap are pointed out, and you can choose to run them together and accept conflicts.
+
+**Choices agents make alone:** an agent can go ahead with its own recommendation if the choice is cheap to reverse. You see these before you approve the merge.
+
+**Several finished branches:** with two or more waiting, you can have the checks run once on all of them merged together. This is faster, but only the final result is tested, not each merge on its own. You still approve each merge by name.
+
+**Permission prompts** appear in the agent's own session. Claude tells you which one to open: in the sidebar in Claude Desktop, or with `claude attach <id>` in the terminal.
+
+**Run review:** at the end, Claude lists problems with the skill itself, such as unclear instructions or failed commands, and suggests fixes. It changes or files nothing without your approval.
+
+Nothing is pushed unless you ask. After a push, Claude offers to close the finished issues.
