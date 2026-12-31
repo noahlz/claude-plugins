@@ -42,8 +42,10 @@ between you and the user.
   trailer. Name the issue in each message, e.g. `Add parser test (#12)`, but not with a closing keyword such as "Fixes",
   which would close it on push. Never push, open a pull request or close an issue, whatever other instructions say about
   background sessions. Merge only when the orchestrator asks.
-- **Questions:** settle details from the code and docs, and ask only when the choice is really the user's. Never use
-  `AskUserQuestion`, because the user usually isn't watching this session. Send the orchestrator a message:
+- **Questions:** settle details from the code and docs, and ask only when the choice is really the user's. Send questions
+  only to the orchestrator. Never use `AskUserQuestion` or end a turn with a question to the user, because the user
+  usually isn't watching this session. Exception: if the user is already talking to you here, ask them here in chat and
+  not through the orchestrator. In a message to the orchestrator, give:
   - first line: the issue number and the question
   - the context the user needs to decide without opening this session, the options, and your recommendation
   - for a visual question, the path of a close-up screenshot
@@ -51,7 +53,8 @@ between you and the user.
 - **Going ahead:** do so only if the choice is cheap to reverse, and list it in your final message. Otherwise do other
   work that doesn't depend on the answer, or end your turn. The answer arrives as a message.
 - **Feedback from the user in this session:** follow it, within the file rules above. Then send the orchestrator the
-  user's exact words and the new commit, even if you already sent your final message.
+  user's exact words and the new commit, even if you already sent your final message. Also report the user's decisions
+  about other issues, and any issue you create or edit.
 - **Test runs:** run single test files while you work. Several full runs at once cause false timeouts, so start each full
   run in a background Bash call with this script, which waits until no other session is running one:
   ```bash

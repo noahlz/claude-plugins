@@ -1,11 +1,15 @@
 If branches are unmerged, first ask for each one whether its agent finishes or stops. To stop it, have it commit its
-work. Keep its branch and worktree, and tell the user where they are. Then, in this order:
+work. Keep its branch and worktree, and tell the user where they are. Name one way to continue, so that two sessions
+never work on the same branch: the agent's existing session, or a new one after the existing one is closed. Record the
+choice in the state file. Then, in this order:
 
 1. Ask each agent to stop its dev server for good, change nothing else and end its turn, then wait until it is idle. If
    its port is still in use by a process that runs in the agent's worktree, record the process ID. Don't kill it yet:
    that wakes the agent, which can restart it.
-2. Ask whether to close the sessions and remove the worktrees of merged branches, naming each one. Say that git-ignored
-   files in the worktrees, such as `.env` and local databases, are deleted too.
+2. Run `git -C <worktree> status --short --ignored` for each merged branch. Then ask whether to close the sessions and
+   remove the worktrees of merged branches, naming each one. Say that git-ignored files are deleted too, name those that
+   aren't packages, logs or build output, e.g. `.env`, local databases or an agent's scripts, and offer to copy them
+   elsewhere first.
 3. Do so for the ones the user agreed to, as [desktop.md](./desktop.md#close-an-agent) or
    [terminal.md](./terminal.md#close-an-agent) describes. If git refuses to remove a worktree, show why and don't force
    it.
@@ -36,5 +40,5 @@ Ask which changes to make, and make none without a yes:
 - **Otherwise:** offer to draft an issue for the plugin's repository, without the project's code, names or other private
   details. Show the full text before filing it. Don't edit the installed copy, because updates overwrite it.
 
-Finally, delete the state file unless agents are still running, and propose the next batch with a command the user can
-paste into a new session: `/crush-the-backlog <issues>`.
+Finally, delete the state file unless agents are still running or a branch is unmerged, and propose the next batch,
+without paused issues, with a command the user can paste into a new session: `/crush-the-backlog <issues>`.
