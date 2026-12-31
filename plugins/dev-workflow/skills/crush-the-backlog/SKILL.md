@@ -9,6 +9,10 @@ You are the orchestrator. Agents are separate full sessions, never your own suba
 the user, who stays in this session. Ask the user in chat, not with `AskUserQuestion`: its dialog would hold up messages
 from other agents. Don't push unless asked.
 
+Run git merges and branch deletions in a Bash call of their own, without installs or checks, because a hook or
+permission rule may ask the user to approve them. Right before the call, tell the user briefly what it does, what it
+leaves unchanged, and that they may be asked to approve it. Put a shorter version in the call's `description`.
+
 ```
 - [ ] 1. Check the setup
 - [ ] 2. Choose the batch
@@ -115,7 +119,8 @@ give the user the port. Then test the merge in a throwaway worktree, so that the
 user decides:
 
 1. Run `git worktree add --detach <temporary folder> <default branch>`, and in it
-   `git merge --no-ff --no-edit <branch>`. Resolve any conflicts and commit.
+   `git merge --no-ff --no-edit <branch>`. Announce it first, e.g. "I'm test-merging #12 in a throwaway worktree. This
+   doesn't change `main`. You may be asked to approve it." Resolve any conflicts and commit.
 2. Record the output of `git rev-parse HEAD` as the test merge. Install dependencies if the checks need them, then run
    the checks. If the branch shares a screen with one merged earlier, check that screen too, because a clean merge can
    still break it. If something fails, send the problem to the agent and test again after its fix. To test again, remove
