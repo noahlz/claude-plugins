@@ -24,6 +24,7 @@
       "plugins/dev-workflow/skills/commit-with-costs/scripts/cost-trailer.js",
       "plugins/dev-workflow/skills/crush-the-backlog/scripts/cost-tracking.js",
       "plugins/dev-workflow/skills/crush-the-backlog/scripts/prepare-merge.js",
+      "plugins/dev-workflow/skills/crush-the-backlog/scripts/run-state.js",
       "plugins/dev-workflow/skills/crush-the-backlog/scripts/start-agent.js",
       "plugins/dev-workflow/skills/crush-the-backlog/scripts/with-test-lock.js"
     ],

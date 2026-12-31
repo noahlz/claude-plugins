@@ -40,9 +40,11 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 
 **Several finished branches:** with two or more waiting, you can have the checks run once on all of them merged together. This is faster, but only the final result is tested, not each merge on its own. You still approve each merge by name.
 
+**The run's state** – agents, queue, open decisions, test results and approvals – is saved by a script, so that it survives a compaction. A merge is refused unless an approval is saved for the branch's latest commit. Claude saves the approval itself, so this catches a missing or outdated approval, not a misunderstood one.
+
 **Permission prompts** appear in the agent's own session. Claude tells you which one to open: in the sidebar in Claude Desktop, or with `claude attach <id>` in the terminal.
 
-**Unmerged branches** keep their worktree at the end of the run. Claude names one session to continue each of them in, and records them for the next run in `.claude/worktrees/crush-the-backlog-state.md` in the main checkout. Don't delete that file while a branch is unmerged.
+**Unmerged branches** keep their worktree at the end of the run. Claude names one session to continue each of them in, and records them for the next run in `.claude/worktrees/crush-the-backlog-state.json` in the main checkout. Don't delete that file while a branch is unmerged.
 
 **Run review:** at the end, Claude lists problems with the skill itself, such as unclear instructions or failed commands, and suggests fixes. It changes or files nothing without your approval.
 
