@@ -11,7 +11,8 @@ from other agents. Don't push unless asked.
 
 Run git merges and branch deletions in a Bash call of their own, without installs or checks, because a hook or
 permission rule may ask the user to approve them. Right before the call, tell the user briefly what it does, what it
-leaves unchanged, and that they may be asked to approve it. Put a shorter version in the call's `description`.
+leaves unchanged, and that they may be asked to approve it, e.g. "I'm test-merging #12 in a throwaway worktree. This
+doesn't change `main`. You may be asked to approve it." Put a shorter version in the call's `description`.
 
 ```
 - [ ] 1. Check the setup
