@@ -10,7 +10,7 @@ work. Keep its branch and worktree, and tell the user where they are. Then, in t
    [terminal.md](./terminal.md#close-an-agent) describes. If git refuses to remove a worktree, show why and don't force
    it.
 4. If a process recorded in 1 still uses its port and its session is closed, stop it.
-5. Ask before running `git branch -d` for merged branches, and say that a permission dialog may follow.
+5. Ask before running `git branch -d` for merged branches.
 6. Report the issues finished, the cost per branch, the choices agents made alone, new issues and anything left
    unmerged.
 
