@@ -83,13 +83,14 @@ describe('crush-the-backlog: run-state.js integration tests', () => {
   });
 
   describe('agent', () => {
-    it('saves a new agent and takes its issues out of the queue', () => {
+    it('saves a new agent and moves its issues and their files out of the queue', () => {
       backlog.startIssue('issue-12-15');
       backlog.saveAgents();
       save('queue', '12');
+      save('claim', '12', 'a.js');
       save('queue', '18', '--after', '12', '--note', 'same parser');
 
-      save('agent', 'issue-12-15', '--issue', '12', '--issue', '15', '--session', 'local_1', '--port', '5180', '--file', 'a.js');
+      save('agent', 'issue-12-15', '--issue', '12', '--issue', '15', '--session', 'local_1', '--port', '5180');
 
       const { agents: [{ git, merge, ...agent }], queue } = show();
       assert.deepEqual(agent, {
@@ -100,12 +101,12 @@ describe('crush-the-backlog: run-state.js integration tests', () => {
 
     it('changes only the given fields of a saved agent', () => {
       backlog.startIssue('issue-12');
-      backlog.saveAgents(backlog.agentOn('issue-12', { port: 5180, files: ['a.js', 'b.js'] }));
+      backlog.saveAgents(backlog.agentOn('issue-12', { port: 5180, files: ['a.js'] }));
 
-      save('agent', 'issue-12', '--status', 'paused', '--file', 'c.js', '--drop-file', 'a.js');
+      save('agent', 'issue-12', '--status', 'paused');
 
       const { port, status, files } = show().agents[0];
-      assert.deepEqual({ port, status, files }, { port: 5180, status: 'paused', files: ['b.js', 'c.js'] });
+      assert.deepEqual({ port, status, files }, { port: 5180, status: 'paused', files: ['a.js'] });
     });
 
     it('refuses a branch that does not exist', () => {

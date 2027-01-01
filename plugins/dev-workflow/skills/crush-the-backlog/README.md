@@ -42,6 +42,8 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 
 **The run's state** – agents, queue, open decisions, test results and approvals – is saved by a script, so that it survives a compaction. A merge is refused unless an approval is saved for the branch's latest commit. Claude saves the approval itself, so this catches a missing or outdated approval, not a misunderstood one.
 
+**File owners:** each issue claims the files it will change. A script reports claims that conflict, and files that a branch changed without owning them.
+
 **Permission prompts** appear in the agent's own session. Claude tells you which one to open: in the sidebar in Claude Desktop, or with `claude attach <id>` in the terminal.
 
 **Unmerged branches** keep their worktree at the end of the run. Claude names one session to continue each of them in, and records them for the next run in `.claude/worktrees/crush-the-backlog-state.json` in the main checkout. Don't delete that file while a branch is unmerged.

@@ -3,6 +3,8 @@
 # 0.16.2
 - Added: `crush-the-backlog` starts issues without a known cause or solution with an investigation only, then asks whether to build the solution or leave the findings as a comment on the issue (#74)
 - Added: `crush-the-backlog` saves its run – agents, queue, open decisions, test results and approvals – with a script, and refuses a merge that isn't approved for the branch's latest commit and conflict resolution (#80)
+- Added: `crush-the-backlog` records which issue owns which files, reports conflicting claims, and finds files that a branch changed without owning them (#80)
+- Added: `crush-the-backlog` checks the default branch, uncommitted changes, the ignored worktree folder and leftover worktrees with one script (#80)
 - Added: `crush-the-backlog` creates, checks and removes its throwaway test merges with one script, instead of working out the git commands each time
 - Changed: agents in `crush-the-backlog` take turns with full test runs, using a lock that all worktrees of the repository share, because several at once can cause false timeouts (#74)
 - Changed: `crush-the-backlog` agents accept feedback in their own session and pass it on, and a merge is tested again if its branch changed after the test (#74)

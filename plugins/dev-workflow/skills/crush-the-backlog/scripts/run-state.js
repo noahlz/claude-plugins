@@ -2,14 +2,15 @@
 
 // Usage: run-state.js <command> (see COMMANDS)
 //
-// Keeps the state of a run, so that it survives a compaction or a pause. Prints a one-line confirmation, and for
-// `show` the state as JSON, with what git knows about each branch added.
+// Keeps the state of a run, so that it survives a compaction or a pause. Commands that change it print a short
+// confirmation. `show` prints the state as JSON, with what git knows about each branch added.
 //
 // On failure: reason on stderr, nothing saved, exit 1.
 
 import { parseArgs } from 'node:util';
-import { countUnmergedCommits, listWorktrees, resolveCommit } from '../../../lib/git-operations.js';
-import { findAgent, findMergeProblem, readState, updateState } from '../../../lib/run-state.js';
+import { compareClaims, describeHolder, findHolder, findOwners, listHolders, normalizeClaim } from '../../../lib/file-claims.js';
+import { countUnmergedCommits, listChangedFiles, listWorktrees, resolveCommit } from '../../../lib/git-operations.js';
+import { findAgent, findMergeProblem, isMerged, readState, updateState } from '../../../lib/run-state.js';
 
 const text = { type: 'string' };
 const list = { type: 'string', multiple: true };
@@ -20,13 +21,21 @@ const COMMANDS = {
   show: { usage: '', run: show },
   agents: { usage: '<number>', args: 1, run: setAgentLimit },
   agent: {
-    usage: '<branch> [--issue <number> ...] [--session <name and ID>] [--port <port>] [--status <text>] [--file <path> ...] [--drop-file <path> ...]',
+    usage: '<branch> [--issue <number> ...] [--session <name and ID>] [--port <port>] [--status <text>]',
     args: 1,
-    options: { issue: list, session: text, port: text, status: text, file: list, 'drop-file': list },
+    options: { issue: list, session: text, port: text, status: text },
     run: saveAgent
   },
   queue: { usage: '<issue> [--after <issue> ...] [--note <text>]', args: 1, options: { after: list, note: text }, run: queueIssue },
   unqueue: { usage: '<issue>', args: 1, run: unqueueIssue },
+  claim: {
+    usage: '<issue> <file or folder> ... [--accept-conflict]',
+    minArgs: 2,
+    options: { 'accept-conflict': flag },
+    run: claimFiles
+  },
+  release: { usage: '<issue> <file or folder> ...', minArgs: 2, run: releaseFiles },
+  'check-files': { usage: '', run: checkFiles },
   ask: { usage: '<question>', args: 1, run: addDecision },
   settle: { usage: '<decision number>', args: 1, run: settleDecision },
   problem: { usage: '<text>', args: 1, run: addProblem },
@@ -46,6 +55,8 @@ const COMMANDS = {
   delete: { usage: '', run: deleteState }
 };
 
+const NO_RUN = 'No saved run. Create one with "start".';
+
 function parseNumber(value, name) {
   if (!/^[1-9]\d*$/.test(value ?? '')) throw new Error(`Invalid ${name} "${value ?? ''}": use a number`);
   return Number(value);
@@ -56,7 +67,7 @@ const parseIssue = value => parseNumber(value, 'issue');
 /** Change the saved run, which must exist. */
 function change(edit) {
   updateState(state => {
-    if (!state) throw new Error('No saved run. Create one with "start".');
+    if (!state) throw new Error(NO_RUN);
     edit(state);
     return state;
   });
@@ -93,18 +104,22 @@ function describeAgent(agent, base, worktrees) {
   if (!head) return { ...agent, git: 'The branch was deleted' };
 
   const unmergedCommits = countUnmergedCommits(base, branch);
-  // A branch without commits also has nothing to merge, but only a tested one can have been merged
-  const merged = unmergedCommits === 0 && Boolean(agent.test) && resolveCommit(`${agent.test.commit}^2`) === head;
   return {
     ...agent,
     git: {
       head,
       worktree: worktrees.find(worktree => worktree.branch === branch)?.path ?? null,
       unmergedCommits,
-      merged
+      merged: isMerged(agent, base)
     },
     ...(unmergedCommits > 0 && { merge: findMergeProblem(agent) ?? 'approved' })
   };
+}
+
+function requireState() {
+  const state = readState();
+  if (!state) throw new Error(NO_RUN);
+  return state;
 }
 
 function show() {
@@ -121,7 +136,7 @@ function setAgentLimit([number]) {
   return `Agreed number of agents: ${maxAgents}`;
 }
 
-function saveAgent([branch], { issue, session, port, status, file = [], 'drop-file': dropFile = [] }) {
+function saveAgent([branch], { issue, session, port, status }) {
   const issues = issue?.map(parseIssue);
   const fields = {
     ...(issues && { issues }),
@@ -138,8 +153,9 @@ function saveAgent([branch], { issue, session, port, status, file = [], 'drop-fi
       state.agents.push(agent);
     }
     Object.assign(agent, fields);
-    agent.files = [...new Set([...agent.files, ...file])].filter(name => !dropFile.includes(name));
-    state.queue = state.queue.filter(queued => !agent.issues.includes(queued.issue));
+    const started = state.queue.filter(queued => agent.issues.includes(queued.issue));
+    agent.files = [...new Set([...agent.files, ...started.flatMap(({ files = [] }) => files)])];
+    state.queue = state.queue.filter(queued => !started.includes(queued));
   });
   return `Saved ${branch}`;
 }
@@ -149,7 +165,7 @@ function queueIssue([number], { after = [], note }) {
   change(state => {
     const index = state.queue.findIndex(({ issue }) => issue === entry.issue);
     if (index === -1) state.queue.push(entry);
-    else state.queue[index] = entry;
+    else state.queue[index] = { ...entry, ...(state.queue[index].files && { files: state.queue[index].files }) };
   });
   return `Queued #${entry.issue}`;
 }
@@ -162,6 +178,57 @@ function unqueueIssue([number]) {
     state.queue = rest;
   });
   return `Removed #${issue} from the queue`;
+}
+
+function claimFiles([number, ...paths], { 'accept-conflict': acceptConflict }) {
+  const issue = parseIssue(number);
+  const files = paths.map(normalizeClaim);
+  let found;
+  change(state => {
+    const holder = findHolder(state, issue);
+    found = compareClaims(state, holder, files);
+    if (found.conflicts.length > 0 && !acceptConflict) {
+      throw new Error([
+        ...found.conflicts,
+        'Nothing was claimed. Release the file first, or pass --accept-conflict only if the user accepted a conflict.'
+      ].join('\n'));
+    }
+    holder.files = [...new Set([...(holder.files ?? []), ...files])];
+  });
+  return [`Claimed for #${issue}: ${files.join(', ')}`, ...found.conflicts, ...found.overlaps].join('\n');
+}
+
+function releaseFiles([number, ...paths]) {
+  const issue = parseIssue(number);
+  const files = paths.map(normalizeClaim);
+  change(state => {
+    const holder = findHolder(state, issue);
+    const missing = files.filter(file => !holder.files?.includes(file));
+    if (missing.length > 0) throw new Error(`#${issue} has no claim on ${missing.join(', ')}`);
+    holder.files = holder.files.filter(file => !files.includes(file));
+  });
+  return `Released by #${issue}: ${files.join(', ')}`;
+}
+
+/** Compare what each unmerged branch changed with the claims. */
+function checkFiles() {
+  const state = requireState();
+  const holders = listHolders(state);
+  const worktrees = listWorktrees();
+  const changes = state.agents.filter(agent => holders.includes(agent)).map(agent => {
+    const worktree = worktrees.find(({ branch, exists }) => exists && branch === agent.branch)?.path ?? null;
+    return { agent, files: listChangedFiles(state.base, agent.branch, worktree) };
+  });
+
+  const findings = changes.flatMap(({ agent, files }) => files.flatMap(file => {
+    const owners = findOwners(holders, file);
+    if (owners.includes(agent)) return [];
+    if (owners.length > 0) return [`${agent.branch}: ${file} is owned by ${owners.map(describeHolder).join(' and ')}`];
+    const others = changes.filter(other => other.agent !== agent && other.files.includes(file));
+    const also = others.length > 0 ? `, also changed by ${others.map(other => other.agent.branch).join(', ')}` : '';
+    return [`${agent.branch}: ${file} has no owner${also}`];
+  }));
+  return findings.length > 0 ? findings.join('\n') : 'Every branch changed only files it owns';
 }
 
 function addDecision([question]) {
@@ -246,9 +313,10 @@ function runCommand([name, ...rest]) {
     const usages = Object.entries(COMMANDS).map(([command, { usage }]) => `  ${command} ${usage}`.trimEnd());
     throw new Error(['Usage: run-state.js <command>', ...usages].join('\n'));
   }
-  const { usage, args = 0, options = {}, run } = COMMANDS[name];
+  const { usage, args = 0, minArgs, options = {}, run } = COMMANDS[name];
   const { values, positionals } = parseArgs({ args: rest, options, allowPositionals: true });
-  if (positionals.length !== args || positionals.some(value => !value.trim())) {
+  const validCount = minArgs ? positionals.length >= minArgs : positionals.length === args;
+  if (!validCount || positionals.some(value => !value.trim())) {
     throw new Error(`Usage: run-state.js ${name} ${usage}`.trimEnd());
   }
   return run(positionals, values);
