@@ -69,8 +69,8 @@ export function setupBacklogRepo() {
     },
     /** A saved agent without a recorded test. */
     agentOn: (branch, changes = {}) => ({ branch, issues: [12], files: [], ...changes }),
-    runScript: (script, args, cwd = repo) =>
-      execNodeScript(getPluginScriptPath('dev-workflow', 'crush-the-backlog', script), { cwd, args }),
+    runScript: (script, args, cwd = repo, env = {}) =>
+      execNodeScript(getPluginScriptPath('dev-workflow', 'crush-the-backlog', script), { cwd, args, env }),
     teardown: () => teardownTestEnv(testEnv)
   };
 }

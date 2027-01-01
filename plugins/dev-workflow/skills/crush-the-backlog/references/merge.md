@@ -6,18 +6,30 @@ the user what is acceptable before you test. If the report doesn't confirm its f
 with the user, ask the agent. Then test the merge in a throwaway worktree, so that the main checkout stays clean while
 the user decides:
 
-1. Run `git worktree add --detach <temporary folder> <default branch>`, and in it
-   `git merge --no-ff -m "Merge <branch> (<issues, e.g. #12, #15>)" <branch>`. Resolve any conflicts and run
-   `git commit --no-edit --cleanup=strip`. Without cost tracking, this commit becomes the real merge, so add any
-   trailers that your git instructions require.
-2. Note the output of `git rev-parse HEAD` as the test merge. Install dependencies if the checks need them, then
-   [run the checks](#run-the-checks). If the branch shares a screen with one merged earlier, check that screen too,
-   because a clean merge can still break it. Save the result:
+1. Create the test merge. Never build one with your own git commands:
+   ```bash
+   node "<skill folder>/scripts/test-merge.js" create <branch>
+   ```
+   It prints the worktree and the test merge's commit. To test again, run it again: it replaces the earlier worktree.
+   Without cost tracking, this commit becomes the real merge, so add any trailers that your git instructions require,
+   each with `--trailer '<name>: <value>'`.
+
+   If it reports conflicts, resolve them in the worktree it names, stage the files with `git -C <worktree> add <files>`,
+   and run `test-merge.js continue <branch>`.
+2. Run the project's checks in a background Bash call, because they can outlast a foreground call:
+   ```bash
+   node "<skill folder>/scripts/test-merge.js" check <branch> --setup '<install command>' --check '<command>' --check '<command>'
+   ```
+   Pass each check separately, without log redirects or `with-test-lock.js`, because the script handles both. Leave out
+   `--setup` if the checks need no packages. If a check needs a server, start it, wait until it answers and stop it
+   within that one `--check`. See [If the Checks Don't Pass](#if-the-checks-dont-pass).
+
+   If the branch shares a screen with one merged earlier, check that screen too, because a clean merge can still break it.
+   Save the result:
    ```bash
    node "<skill folder>/scripts/run-state.js" tested <branch> --test-merge <test merge> --checks <passed|failed> --note '<results>'
    ```
-   If something fails, send the problem to the agent and test again after its fix. To test again, remove the throwaway
-   worktree, with `--force` if needed because it holds only test results, and repeat from 1.
+   If something fails, send the problem to the agent and test again from 1 after its fix.
 3. Ask for approval of the merge as its own numbered item. Give the check results, each conflict resolution and the
    choices the agent made alone.
 4. Once the user has approved this merge, save the approval, then check that it still applies:
@@ -33,7 +45,7 @@ the user decides:
    - **Cost tracking off:** run the printed `git merge --ff-only`. It moves the default branch to the tested commit, so
      don't repeat the checks. If git refuses, show the user the error and stop.
    - **Cost tracking on:** follow [Merge with Costs](#merge-with-costs).
-6. Remove the throwaway worktree.
+6. Run `test-merge.js remove <branch>`.
 7. Start queued issues that no longer wait for a merge, up to the agreed number of agents. Agents whose branch is merged
    or whose issue was left as a comment don't count.
 
@@ -52,21 +64,11 @@ Only when cost tracking is on:
 3. Check that the commit has a `Claude-Cost-Metrics` trailer with the branch's name. If not, tell the user that the
    branch's cost is missing and why, and include it in the final report.
 
-## Run the Checks
+## If the Checks Don't Pass
 
-Run full test runs through the lock script, so that only one session runs them at a time. Use a background Bash call,
-because the wait can be longer than a foreground call allows:
-
-```bash
-node "<skill folder>/scripts/with-test-lock.js" --wait 15 -- <command>
-```
-
-If the checks are several commands, pass them as `sh -c '<commands>'`.
-
-- **Exit code 75:** it gave up waiting and the tests didn't run. Ask the user whether to keep waiting or run them without
-  the lock.
-- **Only timeouts failed:** run the checks again through the lock script with longer time limits, and don't commit the
-  new limits.
+- **Exit code 75:** it gave up waiting for the test lock and the checks didn't run. Ask the user whether to keep waiting
+  (`--wait <minutes>`) or run them without the lock.
+- **Only timeouts failed:** run the checks again with longer time limits, and don't commit the new limits.
 
 ## Update a Branch
 
@@ -81,9 +83,10 @@ If two or more branches are waiting, offer to run the checks once for all of the
 final result is tested, so a merge commit in between could be broken. If the user agrees, follow
 [Merge a Branch](#merge-a-branch) with these changes:
 
-- Merge the branches one after the other in the same throwaway worktree, and note a test merge for each.
-- Run the checks on the final result, and save it with `run-state.js tested` for each branch. If they fail, find the
-  branch that causes it and test again without it.
+- Pass all branches to one `test-merge.js create <branch> <branch> ...`, in merge order. It prints a test merge for each.
+  For `continue`, `check` and `remove`, pass only the first branch.
+- The checks run on the final result. Save it with `run-state.js tested` for each branch. If they fail, find the branch
+  that causes it and test again without it.
 - Ask for one approval per branch. If the user leaves out or reorders a branch, test again, because that result is
   untested.
-- Do the real merges in the same order, each with its own test merge.
+- Do the real merges in the same order, each with its own test merge. Remove the throwaway worktree after the last one.

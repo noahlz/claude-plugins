@@ -2,14 +2,20 @@
 
 # 0.16.2
 - Added: `crush-the-backlog` starts issues without a known cause or solution with an investigation only, then asks whether to build the solution or leave the findings as a comment on the issue (#74)
+- Added: `crush-the-backlog` saves its run – agents, queue, open decisions, test results and approvals – with a script, and refuses a merge that isn't approved for the branch's latest commit and conflict resolution (#80)
+- Added: `crush-the-backlog` creates, checks and removes its throwaway test merges with one script, instead of working out the git commands each time
 - Changed: agents in `crush-the-backlog` take turns with full test runs, using a lock that all worktrees of the repository share, because several at once can cause false timeouts (#74)
 - Changed: `crush-the-backlog` agents accept feedback in their own session and pass it on, and a merge is tested again if its branch changed after the test (#74)
 - Changed: cost tracking in `crush-the-backlog` is optional – add "track costs" or "no costs" to the prompt, or it asks once and saves the answer for the repository (#75)
 - Changed: without cost tracking, `crush-the-backlog` fast-forwards the default branch to the merge commit that was tested (#75)
 - Changed: `crush-the-backlog` keeps its state file in `.claude/worktrees/` in the main checkout while a branch is unmerged, and names one session to continue that branch in (#77)
+- Changed: `crush-the-backlog` agents run the checks on their own branch only, and the orchestrator tests it merged with the default branch, so the same merge isn't tested twice
+- Changed: `crush-the-backlog` shows the actual values when a question sets numbers, and asks about a drawback that an agent reports before it tests the merge
+- Changed: `crush-the-backlog` agents decide minor details themselves and list the choices that matter in their report
 - Fixed: `crush-the-backlog` names git-ignored files worth keeping, such as `.env`, before it asks to remove a worktree, and offers to copy them (#77)
 - Fixed: `crush-the-backlog` could ask the same question in two sessions, or ask again about an issue already decided in an agent's session (#77)
 - Fixed: `crush-the-backlog` could run merges and cost records in the wrong folder after entering an agent's worktree (#77)
+- Fixed: a `crush-the-backlog` agent's final report could fail to reach the orchestrator
 
 # 0.16.1
 - Announce merges that may need approval in the crush-the-backlog skill
