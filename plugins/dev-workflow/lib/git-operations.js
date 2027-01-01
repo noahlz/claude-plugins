@@ -4,8 +4,9 @@ import { execFileSync } from 'child_process';
  * Run a git command with arguments passed verbatim (no shell).
  * execFileSync rather than execSync so branch names and format strings containing
  * shell metacharacters reach git unmangled.
+ * @returns {{ stdout: string, stderr: string, exitCode: number }}
  */
-function execGit(args, options = {}) {
+export function execGit(args, options = {}) {
   const { cwd = process.cwd(), input = '' } = options;
 
   try {

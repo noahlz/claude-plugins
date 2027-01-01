@@ -11,8 +11,9 @@ from other agents. Don't push unless asked.
 
 Run git merges and branch deletions in a Bash call of their own, without installs or checks, because a hook or
 permission rule may ask the user to approve them. Right before the call, tell the user briefly what it does, what it
-leaves unchanged, and that they may be asked to approve it, e.g. "I'm test-merging #12 in a throwaway worktree. This
-doesn't change `main`. You may be asked to approve it." Put a shorter version in the call's `description`.
+leaves unchanged, and that they may be asked to approve it, e.g. "I'm merging #12 into `main`. Nothing is pushed. You may
+be asked to approve it." Put a shorter version in the call's `description`. Test merges go through `test-merge.js`, which
+changes no branch, so they need no announcement.
 
 Never `cd` into an agent's worktree or `.claude/worktrees/`, even to read: the current folder carries over to later
 calls, and it decides where a merge or cost record is made. Use `git -C <worktree>` or a subshell, e.g.
@@ -129,6 +130,8 @@ Keep one list of open decisions: questions and merge approvals, with blocked age
 Show the list when it changes, including after an answer that covers only part of it.
 
 - Give each question with its context and your own recommendation.
+- If the answer sets numbers, e.g. a rounding rule or a limit, show the values that each option gives, not only the rule.
+  If you don't have them, get them from the agent before you ask.
 - If a message changes nothing, e.g. it repeats a report or crossed with your answer, say so in one line and don't ask
   the user again.
 - Before you repeat a question about an issue, read the issue again, because the user may have settled it in an agent's

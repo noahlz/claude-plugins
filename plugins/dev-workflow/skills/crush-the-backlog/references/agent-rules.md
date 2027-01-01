@@ -17,6 +17,7 @@ You are one of several parallel sessions. The orchestrator session passes messag
   - first line: the issue number and the question
   - what the user needs to decide without opening this session, with the options and your recommendation
   - for a visual question, the path of a close-up screenshot
+  - for a choice that sets numbers, the values that each option gives
   - whether you are blocked, or going ahead with your recommendation, which you may do only if it is cheap to reverse
 - **While you wait:** do work that doesn't depend on the answer, or end your turn. The answer arrives as a message.
 - **Feedback from the user in this session:** follow it, within the file rules above. Send the orchestrator the user's
@@ -29,6 +30,8 @@ You are one of several parallel sessions. The orchestrator session passes messag
   ```
   Pass several commands as `sh -c '<commands>'`. Exit code 75 means that the tests didn't run because another session
   held the lock: tell the orchestrator and wait for its answer.
+- **Checks:** run the project's checks on your own branch only. Don't test it merged with the default branch, even if the
+  project's instructions ask for that, because the orchestrator does so before each merge.
 - **Subagents:** put your worktree's path in each prompt, and no other worktree's. Don't give them a worktree of their
   own, because their commits and cost would not count toward this issue.
 
