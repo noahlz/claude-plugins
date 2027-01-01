@@ -5,7 +5,7 @@
 
 import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { listWorktrees, resolveCommit, showMergeResolution } from './git-operations.js';
+import { countUnmergedCommits, listWorktrees, resolveCommit, showMergeResolution } from './git-operations.js';
 
 const LOCK_WAIT_MS = 5000;
 const LOCK_POLL_MS = 25;
@@ -79,6 +79,17 @@ export function updateState(change) {
 /** @returns {Object|undefined} */
 export function findAgent(state, branch) {
   return state.agents.find(agent => agent.branch === branch);
+}
+
+/**
+ * Whether the agent's work is on the base. A deleted branch counts too, because only merged ones are deleted.
+ *
+ * A branch without commits also has nothing to merge, but only a tested one can have been merged.
+ */
+export function isMerged({ branch, test }, base) {
+  const head = resolveCommit(`refs/heads/${branch}`);
+  if (!head) return true;
+  return Boolean(test) && resolveCommit(`${test.commit}^2`) === head && countUnmergedCommits(base, branch) === 0;
 }
 
 /**

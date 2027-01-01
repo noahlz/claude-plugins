@@ -1,10 +1,11 @@
 ## Merge a Branch
 
-When an agent finishes, review its diff, including the choices it made alone. Show visible changes in the browser, or
-give the user the port. If its report names a drawback that the user hasn't accepted, e.g. a slower or worse result, ask
-the user what is acceptable before you test. If the report doesn't confirm its final commit and that nothing is open
-with the user, ask the agent. Then test the merge in a throwaway worktree, so that the main checkout stays clean while
-the user decides:
+When an agent finishes, review its diff, including the choices it made alone. Run `run-state.js check-files`, and ask
+the agent about files it changed without owning them, except for outdated test values listed in its report. Show visible
+changes in the browser, or give the user the port. If its report names a drawback that the user hasn't accepted, e.g. a
+slower or worse result, ask the user what is acceptable before you test. If the report doesn't confirm its final commit
+and that nothing is open with the user, ask the agent. Then test the merge in a throwaway worktree, so that the main
+checkout stays clean while the user decides:
 
 1. Create the test merge. Never build one with your own git commands:
    ```bash

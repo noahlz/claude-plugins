@@ -30,29 +30,32 @@ calls, and it decides where a merge or cost record is made. Use `git -C <worktre
 
 ## 1. Check the Setup
 
-- **Branch:** run from the default branch. If unsure of its name, run
-  `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`. If another branch is checked out, warn the user
-  that agents start from the default branch and merge into it, so they won't have this branch's work, and that the first
-  merge switches the main checkout to the default branch. Continue only if the user approves.
-- **Uncommitted changes:** merges run in the checkout that has the default branch. If `git status --short` shows changes
-  to tracked files there, ask the user to commit or stash them.
+Run `node "${CLAUDE_SKILL_DIR}/scripts/check-setup.js"`, with `--base <default branch>` if it can't reach GitHub. Act on
+what it prints:
+
+- **Another branch is checked out:** warn the user that agents start from the default branch and merge into it, so they
+  won't have this branch's work, and that the first merge switches the main checkout to the default branch. Continue
+  only if the user approves.
+- **Uncommitted changes to tracked files:** merges run in that checkout, so ask the user to commit or stash them.
+- **`.claude/worktrees/` not ignored:** offer to add it to `.gitignore`.
+- **Leftovers:** skip any with unmerged commits or used by a running session, checked as the platform file describes.
+  List those marked "possibly in use" separately. Name ignored files worth keeping, as
+  [wrap-up.md](./references/wrap-up.md), step 2, describes. Remove only the ones the user agrees to, without force.
+
+Then settle the rest:
+
 - **Platform:** read one now, and follow it wherever a step says "platform file":
   - [desktop.md](./references/desktop.md) if you have a `start_session` tool, loaded or deferred
   - [terminal.md](./references/terminal.md) otherwise
 - **Skill folder:** where a reference file says `<skill folder>`, use `${CLAUDE_SKILL_DIR}`.
 - **Project:** take the checks, dev server command, ports and model rules from the project's instructions. Ask only for
-  what is missing. If git doesn't ignore `.claude/worktrees/`, offer to add it to `.gitignore`.
+  what is missing.
 - **Saved run:** run `node "${CLAUDE_SKILL_DIR}/scripts/run-state.js" show`. If it prints a run, ask the user whether to
   resume it. In a new run, don't start another agent on the issues of its unmerged branches.
 - **Costs:** cost tracking is optional. If the user's prompt says whether to track costs, save that with
   `node "${CLAUDE_SKILL_DIR}/scripts/cost-tracking.js" on` (or `off`) and don't ask. Otherwise run it without an
   argument. On `unset`, ask whether to record each branch's cost in its merge commit, and save the answer the same way.
   On `on` or `off`, don't ask, but name the setting when you show the batch.
-- **Leftovers:** look for worktrees and merged branches from earlier runs (`git worktree list`,
-  `git branch --merged <default branch>`). Leave out any that a running session uses, checked as the platform file
-  describes. A new branch without commits also counts as merged, so list those separately as possibly in use. Remove
-  only the ones the user agrees to, without force. Before asking, check them for ignored files as
-  [wrap-up.md](./references/wrap-up.md), step 2, describes.
 
 ## 2. Choose the Batch
 
@@ -99,7 +102,8 @@ Fill in [the brief](./references/brief-template.md) for each agent, then start i
 rules that are the same for every agent are in [agent-rules.md](./references/agent-rules.md).
 
 - Give each agent that needs a dev server its own port.
-- List owned files so that no two briefs disagree: name each exception to a folder in both agents' briefs.
+- Queue every issue of the batch and claim its files before you write the briefs. Settle each conflict that `claim`
+  reports, and name each exception to a folder in both agents' briefs.
 - Use a cheaper model for well-specified work.
 - Never give an agent a more permissive permission mode than your own.
 - For an agent with several issues, use all their numbers wherever a file says `issue-<number>`, e.g. `issue-12-15`.
@@ -115,14 +119,14 @@ remove worktrees.
 |------|---------|
 | Before the first agent starts | `start --base <default branch> --agents <number>`. To replace a saved run, add `--new`, which keeps its unmerged branches |
 | The agreed number of agents changes | `agents <number>` |
-| An issue has to wait | `queue <issue> --after <issue> --note '<text>'`, or `unqueue <issue>` to drop it |
-| An agent started, or its details changed | `agent <branch> --issue <number> --session '<name and ID>' --port <port> --status '<text>'`. Also removes its issues from the queue |
-| An agent gets or gives up a file | `agent <branch> --file <path>` or `--drop-file <path>` |
+| An issue joins the batch, or has to wait | `queue <issue> --after <issue> --note '<text>'`, or `unqueue <issue>` to drop it |
+| An agent started, or its details changed | `agent <branch> --issue <number> --session '<name and ID>' --port <port> --status '<text>'`. Also takes its issues, with their files, from the queue |
+| A queued or running issue gets or gives up files | `claim <issue> <file or folder> ...` or `release <issue> <file or folder> ...`. `claim` refuses a path that another issue owns. Add `--accept-conflict` only if the user accepted it |
 | A question is opened or settled | `ask '<question>'`, which prints its number, or `settle <number>` |
 | This skill causes a problem | `problem '<text>'`, for [the review](./references/wrap-up.md#review-the-run) |
 
-Repeat `--issue`, `--after`, `--file` and `--drop-file` for several values. `show` adds each branch's latest commit,
-worktree and merge status from git, so don't save those.
+Repeat `--issue` and `--after` for several values. Claims end once the branch is merged. `show` adds each
+branch's latest commit, worktree and merge status from git, so don't save those.
 
 ## 4. Relay Questions
 
@@ -142,9 +146,9 @@ Show the list when it changes, including after an answer that covers only part o
   one. If an agent asks again or reports a decision as open after you answered, send the answer again, because messages
   to a busy session are only queued.
 - When an agent asks for a file that another one owns, allow it or have the agent wait. If you don't know who changed
-  it, run `git -C <worktree> diff --name-only --merge-base <default branch>` for each worktree. When it takes a file
-  that nobody owns, record it as the owner. If two agents have taken the same file, the first one keeps it. Have the
-  other undo its change to the file and wait, unless the user accepts a conflict.
+  it, run `run-state.js check-files`, which lists the files that each branch changed without owning them. When an agent
+  takes a file that nobody owns, claim it for that agent's issue. If two agents have taken the same file, the first one
+  keeps it. Have the other undo its change to the file and wait, unless the user accepts a conflict.
 - Unless the project's instructions say who files issues, ask the user before you file one for an unrelated finding.
 - Turn the user's feedback during the run into a new issue, unless they say that it belongs to a running one.
 - When an "investigate first" agent reports, ask the user whether to build it in this run or leave the findings as a

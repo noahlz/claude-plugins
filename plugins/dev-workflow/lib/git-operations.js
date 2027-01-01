@@ -182,3 +182,24 @@ export function showMergeResolution(commit, options = {}) {
   if (result.exitCode !== 0) throw new Error(`Could not read the merge ${commit}: ${result.stderr.trim()}`);
   return result.stdout.trim();
 }
+
+/**
+ * Files that a branch changed since it left the base, relative to the repository's root.
+ * @param {string} base
+ * @param {string} branch
+ * @param {string|null} worktree - The branch's worktree, to include uncommitted and untracked files
+ * @throws {Error} when git can't compare them, so a failure can't pass for "no changes"
+ */
+export function listChangedFiles(base, branch, worktree, options = {}) {
+  // Without rename detection, a moved file counts under both its old and its new path
+  const diff = ['diff', '--name-only', '--no-renames', '--no-relative', '-z'];
+  const commands = worktree
+    ? [[...diff, '--merge-base', `refs/heads/${base}`], ['ls-files', '--others', '--exclude-standard', '-z']]
+    : [[...diff, `refs/heads/${base}...refs/heads/${branch}`]];
+  const files = commands.flatMap(args => {
+    const result = execGit(args, worktree ? { ...options, cwd: worktree } : options);
+    if (result.exitCode !== 0) throw new Error(`Could not list the changes of ${branch}: ${result.stderr.trim()}`);
+    return result.stdout.split('\0').filter(Boolean);
+  });
+  return [...new Set(files)].sort();
+}
