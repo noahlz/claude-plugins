@@ -8,7 +8,9 @@
 // On failure: reason on stderr, nothing saved, exit 1.
 
 import { parseArgs } from 'node:util';
-import { compareClaims, describeHolder, findHolder, findOwners, listHolders, normalizeClaim } from '../../../lib/file-claims.js';
+import {
+  compareClaims, findHolder, findOwners, listHolders, normalizeClaim, removeClaim, saveClaim, takeClaims
+} from '../../../lib/file-claims.js';
 import { countUnmergedCommits, listChangedFiles, listWorktrees, resolveCommit } from '../../../lib/git-operations.js';
 import { findAgent, findMergeProblem, isMerged, readState, updateState } from '../../../lib/run-state.js';
 
@@ -29,9 +31,9 @@ const COMMANDS = {
   queue: { usage: '<issue> [--after <issue> ...] [--note <text>]', args: 1, options: { after: list, note: text }, run: queueIssue },
   unqueue: { usage: '<issue>', args: 1, run: unqueueIssue },
   claim: {
-    usage: '<issue> <file or folder> ... [--accept-conflict]',
+    usage: '<issue> <file or folder> ... [--part <text>] [--accept-conflict]',
     minArgs: 2,
-    options: { 'accept-conflict': flag },
+    options: { part: text, 'accept-conflict': flag },
     run: claimFiles
   },
   release: { usage: '<issue> <file or folder> ...', minArgs: 2, run: releaseFiles },
@@ -154,7 +156,7 @@ function saveAgent([branch], { issue, session, port, status }) {
     }
     Object.assign(agent, fields);
     const started = state.queue.filter(queued => agent.issues.includes(queued.issue));
-    agent.files = [...new Set([...agent.files, ...started.flatMap(({ files = [] }) => files)])];
+    for (const queued of started) takeClaims(agent, queued);
     state.queue = state.queue.filter(queued => !started.includes(queued));
   });
   return `Saved ${branch}`;
@@ -165,7 +167,10 @@ function queueIssue([number], { after = [], note }) {
   change(state => {
     const index = state.queue.findIndex(({ issue }) => issue === entry.issue);
     if (index === -1) state.queue.push(entry);
-    else state.queue[index] = { ...entry, ...(state.queue[index].files && { files: state.queue[index].files }) };
+    else {
+      const { files, parts } = state.queue[index];
+      state.queue[index] = { ...entry, ...(files && { files }), ...(parts && { parts }) };
+    }
   });
   return `Queued #${entry.issue}`;
 }
@@ -180,22 +185,26 @@ function unqueueIssue([number]) {
   return `Removed #${issue} from the queue`;
 }
 
-function claimFiles([number, ...paths], { 'accept-conflict': acceptConflict }) {
+function claimFiles([number, ...paths], { part, 'accept-conflict': acceptConflict }) {
   const issue = parseIssue(number);
+  if (part !== undefined && !part.trim()) throw new Error('Empty --part');
+  if (part && paths.length > 1) throw new Error('--part describes one file. Claim the others separately.');
   const files = paths.map(normalizeClaim);
   let found;
   change(state => {
     const holder = findHolder(state, issue);
-    found = compareClaims(state, holder, files);
+    found = compareClaims(state, holder, files, part);
     if (found.conflicts.length > 0 && !acceptConflict) {
       throw new Error([
         ...found.conflicts,
-        'Nothing was claimed. Release the file first, or pass --accept-conflict only if the user accepted a conflict.'
+        'Nothing was claimed. Release the file first, or claim it for each issue with --part if they change different parts.',
+        'Pass --accept-conflict only if the user accepted a conflict.'
       ].join('\n'));
     }
-    holder.files = [...new Set([...(holder.files ?? []), ...files])];
+    for (const file of files) saveClaim(holder, file, part);
   });
-  return [`Claimed for #${issue}: ${files.join(', ')}`, ...found.conflicts, ...found.overlaps].join('\n');
+  const claimed = `Claimed for #${issue}: ${files.join(', ')}${part ? ` (${part})` : ''}`;
+  return [claimed, ...found.conflicts, ...found.shared, ...found.overlaps].join('\n');
 }
 
 function releaseFiles([number, ...paths]) {
@@ -205,7 +214,7 @@ function releaseFiles([number, ...paths]) {
     const holder = findHolder(state, issue);
     const missing = files.filter(file => !holder.files?.includes(file));
     if (missing.length > 0) throw new Error(`#${issue} has no claim on ${missing.join(', ')}`);
-    holder.files = holder.files.filter(file => !files.includes(file));
+    for (const file of files) removeClaim(holder, file);
   });
   return `Released by #${issue}: ${files.join(', ')}`;
 }
@@ -220,15 +229,20 @@ function checkFiles() {
     return { agent, files: listChangedFiles(state.base, agent.branch, worktree) };
   });
 
+  const partial = [];
   const findings = changes.flatMap(({ agent, files }) => files.flatMap(file => {
     const owners = findOwners(holders, file);
-    if (owners.includes(agent)) return [];
-    if (owners.length > 0) return [`${agent.branch}: ${file} is owned by ${owners.map(describeHolder).join(' and ')}`];
+    const own = owners.find(({ holder }) => holder === agent);
+    if (own?.part) partial.push(`${agent.branch}: owns only part of ${file} (${own.part}). Check its diff.`);
+    if (own) return [];
+    if (owners.length > 0) {
+      return [`${agent.branch}: ${file} is owned by ${owners.map(({ description }) => description).join(' and ')}`];
+    }
     const others = changes.filter(other => other.agent !== agent && other.files.includes(file));
     const also = others.length > 0 ? `, also changed by ${others.map(other => other.agent.branch).join(', ')}` : '';
     return [`${agent.branch}: ${file} has no owner${also}`];
   }));
-  return findings.length > 0 ? findings.join('\n') : 'Every branch changed only files it owns';
+  return [...(findings.length > 0 ? findings : ['Every branch changed only files it owns']), ...partial].join('\n');
 }
 
 function addDecision([question]) {

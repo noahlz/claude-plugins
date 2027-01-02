@@ -19,6 +19,9 @@ Never `cd` into an agent's worktree or `.claude/worktrees/`, even to read: the c
 calls, and it decides where a merge or cost record is made. Use `git -C <worktree>` or a subshell, e.g.
 `(cd <worktree> && <command>)`. Run merges and `dev-workflow:commit-with-costs` in the checkout that gets the commit.
 
+Never give a search, test runner or other tool `/` or the home folder as its root, even for a scratch file outside the
+repository: it can walk the whole disk. Use the folder that holds the file.
+
 ```
 - [ ] 1. Check the setup
 - [ ] 2. Choose the batch
@@ -48,8 +51,8 @@ Then settle the rest:
   - [desktop.md](./references/desktop.md) if you have a `start_session` tool, loaded or deferred
   - [terminal.md](./references/terminal.md) otherwise
 - **Skill folder:** where a reference file says `<skill folder>`, use `${CLAUDE_SKILL_DIR}`.
-- **Project:** take the checks, dev server command, ports and model rules from the project's instructions. Ask only for
-  what is missing.
+- **Project:** take the checks, dev server command, ports, the app's full URL with any base path, and model rules from the
+  project's instructions and config. Ask only for what is missing.
 - **Saved run:** run `node "${CLAUDE_SKILL_DIR}/scripts/run-state.js" show`. If it prints a run, ask the user whether to
   resume it. In a new run, don't start another agent on the issues of its unmerged branches.
 - **Costs:** cost tracking is optional. If the user's prompt says whether to track costs, save that with
@@ -103,7 +106,7 @@ rules that are the same for every agent are in [agent-rules.md](./references/age
 
 - Give each agent that needs a dev server its own port.
 - Queue every issue of the batch and claim its files before you write the briefs. Settle each conflict that `claim`
-  reports, and name each exception to a folder in both agents' briefs.
+  reports, and name each exception to a folder and each shared file's parts in both agents' briefs.
 - Use a cheaper model for well-specified work.
 - Never give an agent a more permissive permission mode than your own.
 - For an agent with several issues, use all their numbers wherever a file says `issue-<number>`, e.g. `issue-12-15`.
@@ -115,13 +118,21 @@ This session may be compacted, and a paused branch can wait for days. Save every
 Never edit `.claude/worktrees/crush-the-backlog-state.json` in the main checkout by hand, and leave it there when you
 remove worktrees.
 
+For several commands in one Bash call, define a function. Don't put the command in a variable, because zsh doesn't split
+it into words:
+
+```bash
+R() { node "${CLAUDE_SKILL_DIR}/scripts/run-state.js" "$@"; }
+R queue 12 && R claim 12 src/parser.js
+```
+
 | When | Command |
 |------|---------|
 | Before the first agent starts | `start --base <default branch> --agents <number>`. To replace a saved run, add `--new`, which keeps its unmerged branches |
 | The agreed number of agents changes | `agents <number>` |
 | An issue joins the batch, or has to wait | `queue <issue> --after <issue> --note '<text>'`, or `unqueue <issue>` to drop it |
 | An agent started, or its details changed | `agent <branch> --issue <number> --session '<name and ID>' --port <port> --status '<text>'`. Also takes its issues, with their files, from the queue |
-| A queued or running issue gets or gives up files | `claim <issue> <file or folder> ...` or `release <issue> <file or folder> ...`. `claim` refuses a path that another issue owns. Add `--accept-conflict` only if the user accepted it |
+| A queued or running issue gets or gives up files | `claim <issue> <file or folder> ...` or `release <issue> <file or folder> ...`. `claim` refuses a path that another issue owns. If they change different parts of one file, claim it for each issue with `--part '<its part>'`. Add `--accept-conflict` only if the user accepted a conflict |
 | A question is opened or settled | `ask '<question>'`, which prints its number, or `settle <number>` |
 | This skill causes a problem | `problem '<text>'`, for [the review](./references/wrap-up.md#review-the-run) |
 
@@ -131,7 +142,9 @@ branch's latest commit, worktree and merge status from git, so don't save those.
 ## 4. Relay Questions
 
 Keep one list of open decisions: questions and merge approvals, with blocked agents first. Number them as `ask` does.
-Show the list when it changes, including after an answer that covers only part of it.
+Show the full list only when it changes, including after an answer that covers only part of it, or when the user asks.
+In any other turn, e.g. one that an agent's message started, name the open numbers in one line ("Still open: 3 and 5")
+and don't repeat the questions.
 
 - Give each question with its context and your own recommendation.
 - If the answer sets numbers, e.g. a rounding rule or a limit, show the values that each option gives, not only the rule.

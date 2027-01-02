@@ -6,7 +6,8 @@ Fill in the `<...>` parts, drop lines that don't apply, and send everything belo
 
 **Goal:** <what to change and why, with the user's decisions so far>
 
-**Done when:** <observable result, and the checks to run>
+**Done when:** <observable result, and the checks to run. For a check that needs the dev server, the exact command with
+the full URL>
 
 <For an "investigate first" issue: "**Investigate only:** change no code yet. Send the orchestrator the cause, the
 options with your recommendation, and the decisions needed, then end your turn. Build only when the orchestrator tells
@@ -20,12 +21,13 @@ you to.">
 `git merge-base --is-ancestor <latest commit of the local default branch> HEAD`. If it fails, run
 `git merge --ff-only <the same commit>`. If that fails too, stop and tell the orchestrator.
 
-**Your files:** <files or folders>
+**Your files:** <files or folders. For a file shared with another issue, which part is yours and which is theirs>
 
 **Files others own:** <files, with the issue that owns them>. <For a repo-wide issue: "Skip these. When the rest is done,
 report and end your turn. The orchestrator tells you when you can do them.">
 
-**Dev server:** <command> on port <port>. <Leave it running for the user to look at, and say how to see the change.>
+**Dev server:** <command> on port <port>. Open <full URL with this port and any base path, e.g.
+`http://localhost:5174/app/`>. <Leave it running for the user to look at, and say how to see the change.>
 
 **Never touch:** <ports and servers in use, e.g. the user's own on 5173>
 
