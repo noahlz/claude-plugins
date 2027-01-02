@@ -32,7 +32,7 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 
 **Issues without a known cause or solution** start with an investigation only. You then choose whether to build the solution in this run or leave the findings as a comment on the issue.
 
-**Feedback in an agent's session** works too, because the agent passes it on. If the branch changes after its merge was tested, the merge is tested again.
+**Feedback in an agent's session** works too, because the agent passes it on. If the branch changes after its merge was tested, the merge is tested again. The checks don't run again if only files that no check reads have changed, such as docs.
 
 **Full test runs** take turns, because several at once can cause false timeouts. A script holds a lock that all worktrees of the repository share.
 
