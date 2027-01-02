@@ -23,7 +23,7 @@ Before committing, the skill shows the message and asks what to do:
 
 To approve without a dialog, ask for it: "commit with costs, approve in chat". Claude then shows the message and waits for your yes.
 
-Requires Node.js 22+ and git 2.32+ (for `git commit --trailer`). The plugin installs [genai-prices](https://github.com/pydantic/genai-prices), which calculates the costs.
+Requires Node.js 24+ and git 2.32+ (for `git commit --trailer`). The plugin installs [genai-prices](https://github.com/pydantic/genai-prices), which calculates the costs.
 
 ### Merging
 

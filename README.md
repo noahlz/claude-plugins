@@ -25,7 +25,7 @@ claude plugin install writing-tools@noahlz.github.io
 
 #### Prerequisites
 
-- Node.js 22+ (required for dev-workflow only)
+- Node.js 24+ (required for dev-workflow only)
 
 ### Installation (claude.ai and Cowork)
 
@@ -117,6 +117,8 @@ Version choice: a new skill, agent, or plugin is a minor bump; fixes and refinem
 ## Testing
 
 Scripts used by skills are tested using Node.js with the native `node:test` module.
+
+Development uses the Node.js version in [.nvmrc](./.nvmrc) (`nvm use`). It is also the minimum for the plugins. CI tests the next LTS version too.
 
 Install the `dev-workflow` dependencies once, then run the tests:
 

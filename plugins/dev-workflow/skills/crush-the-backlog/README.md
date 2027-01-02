@@ -12,7 +12,7 @@ Works through a GitHub issue backlog with several Claude Code sessions in parall
 
 Run it from the default branch, because agents start from that branch and merge into it. On another branch, it warns you and asks before it continues. Without issue numbers, it considers all open issues. Only you can start it, because it starts several sessions that each use tokens.
 
-Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, in the terminal, a Claude Code version with [background sessions](https://code.claude.com/docs/en/agent-view). Add `.claude/worktrees/` to `.gitignore`.
+Requires the [GitHub CLI](https://cli.github.com), Node.js 24+, git 2.38+ and, in the terminal, a Claude Code version with [background sessions](https://code.claude.com/docs/en/agent-view). Add `.claude/worktrees/` to `.gitignore`.
 
 ## How It Works
 

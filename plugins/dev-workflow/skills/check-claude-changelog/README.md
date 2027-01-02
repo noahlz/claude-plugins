@@ -8,7 +8,7 @@ Fetches the Claude Code changelog, maps version headers to release dates via the
 
 ## Prerequisites
 
-- `node` version 22+
+- `node` version 24+
 - `curl` — used to fetch changelog content and query the GitHub API
 
 ## Usage

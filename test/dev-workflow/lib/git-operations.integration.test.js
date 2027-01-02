@@ -16,7 +16,8 @@ import {
   listWorktrees
 } from '../../../plugins/dev-workflow/lib/git-operations.js';
 
-const commit = (message, { cwd }) => execGit(['commit', '-m', message], { cwd });
+// On stdin, because a huge message is too long for an argument
+const commit = (message, { cwd }) => execGit(['commit', '-F', '-'], { cwd, input: message });
 
 /**
  * git-operations integration tests
@@ -115,9 +116,9 @@ describe('lib/git-operations: integration tests', () => {
       assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), []);
     });
 
-    it('finds the anchor when full git log output exceeds 1 MiB', () => {
-      commitFile('huge.txt', `Huge message\n\n${'x'.repeat(1100000)}`);
-      commitFile('file1.txt', `Anchored\n\n${makeTrailer(SESSION)}`);
+    it('finds a trailer when the git log output exceeds 1 MiB', () => {
+      // In the commit with the trailer, because git log leaves out the others
+      commitFile('huge.txt', `Huge message\n\n${'x'.repeat(1100000)}\n\n${makeTrailer(SESSION)}`);
 
       assert.deepEqual(datesOf(SESSION, { cwd: testEnv.tmpDir }), [headDate()]);
     });
