@@ -9,7 +9,7 @@
   "scripts": {
     "clean": "rm -rf dist/",
     "test": "node test/run-tests.js",
-    "coverage": "node --experimental-test-coverage --test test/**/*.test.js",
+    "coverage": "node test/run-tests.js --coverage",
     "release": "release-it",
     "release:dry-run": "release-it --dry-run"
   },

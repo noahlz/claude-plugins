@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = join(dirname(__filename), '..'); // test/
@@ -32,7 +32,8 @@ function childEnv(overrides) {
  * @param {Object} options - Options object
  * @param {string} options.cwd - Working directory
  * @param {string} options.input - stdin input
- * @returns {Object} { exitCode, stdout, stderr, output }
+ * @returns {Object} { exitCode, stdout, stderr, output } exitCode is 128 plus the signal's number if one killed it
+ * @throws {Error} when the command can't be started or its output is too large
  */
 function execCommand(command, args, options = {}) {
   const {
@@ -41,28 +42,20 @@ function execCommand(command, args, options = {}) {
     env = {}
   } = options;
 
-  try {
-    const result = spawnSync(command, args, {
-      cwd,
-      input,
-      env: childEnv(env),
-      encoding: 'utf8'
-    });
+  const { status, signal, stdout, stderr, error } = spawnSync(command, args, {
+    cwd,
+    input,
+    env: childEnv(env),
+    encoding: 'utf8'
+  });
+  if (error) throw error;
 
-    return {
-      exitCode: result.status || 0,
-      stdout: result.stdout || '',
-      stderr: result.stderr || '',
-      output: result.stdout || ''
-    };
-  } catch (e) {
-    return {
-      exitCode: 1,
-      stdout: '',
-      stderr: e.message,
-      error: e
-    };
-  }
+  return {
+    exitCode: status ?? 128 + constants.signals[signal],
+    stdout,
+    stderr,
+    output: stdout
+  };
 }
 
 /**
@@ -123,11 +116,12 @@ export function execNodeScript(scriptPath, options = {}) {
  * @param {string[]} args - Git command arguments (e.g., ['init'] or ['config', 'user.email', 'test@example.com'])
  * @param {Object} options - Options object
  * @param {string} options.cwd - Working directory
+ * @param {string} options.input - stdin input
  * @returns {Object} { exitCode, stdout, stderr, output }
  */
 export function execGit(args, options = {}) {
-  const { cwd = process.cwd() } = options;
-  return execCommand('git', args, { cwd });
+  const { cwd = process.cwd(), input = '' } = options;
+  return execCommand('git', args, { cwd, input });
 }
 
 /**
