@@ -84,6 +84,78 @@ describe('crush-the-backlog: run-state.js file claims integration tests', () => 
       assert.deepEqual(queuedFiles(), [['a.js'], ['a.js']]);
     });
 
+    it('lets issues share a file when each claims a part', () => {
+      queueIssues('12', '15');
+      assert.equal(save('claim', '12', 'a.js', '--part', 'the parser'), 'Claimed for #12: a.js (the parser)');
+
+      assert.equal(save('claim', '15', 'a.js', '--part', 'the printer'), [
+        'Claimed for #15: a.js (the printer)', 'a.js is shared with #12 (the parser)'
+      ].join('\n'));
+
+      assert.deepEqual(show().queue.map(({ parts }) => parts), [{ 'a.js': 'the parser' }, { 'a.js': 'the printer' }]);
+    });
+
+    it('refuses a part of a file that another issue owns whole', () => {
+      queueIssues('12', '15');
+      save('claim', '12', 'a.js');
+
+      assertFails(run('claim', '15', 'a.js', '--part', 'the printer'), /^a\.js is owned by #12\n/);
+    });
+
+    it('refuses a whole file when another issue owns a part', () => {
+      queueIssues('12', '15');
+      save('claim', '12', 'a.js', '--part', 'the parser');
+
+      assertFails(run('claim', '15', 'a.js'), /^a\.js is owned by #12 \(the parser\)\n/);
+    });
+
+    it('replaces the part when the issue claims the file again', () => {
+      queueIssues('12');
+      save('claim', '12', 'a.js', '--part', 'the parser');
+
+      save('claim', '12', 'a.js');
+
+      assert.deepEqual(show().queue[0], { issue: 12, after: [], files: ['a.js'], parts: {} });
+    });
+
+    it('keeps the part when the issue is queued again', () => {
+      queueIssues('12');
+      save('claim', '12', 'a.js', '--part', 'the parser');
+
+      save('queue', '12', '--after', '15');
+
+      assert.deepEqual(show().queue[0].parts, { 'a.js': 'the parser' });
+    });
+
+    it('gives an agent the parts of all its issues', () => {
+      backlog.startIssue('issue-12-15');
+      queueIssues('12', '15');
+      save('claim', '12', 'a.js', '--part', 'the parser');
+      save('claim', '15', 'a.js', '--part', 'the printer');
+
+      save('agent', 'issue-12-15', '--issue', '12', '--issue', '15');
+
+      assert.deepEqual(show().agents[0].parts, { 'a.js': 'the parser, the printer' });
+    });
+
+    it('gives an agent the whole file when one of its issues owns it whole', () => {
+      backlog.startIssue('issue-12-15');
+      queueIssues('12', '15');
+      save('claim', '12', 'a.js');
+      save('claim', '15', 'a.js', '--part', 'the printer', '--accept-conflict');
+
+      save('agent', 'issue-12-15', '--issue', '12', '--issue', '15');
+
+      const [{ files, parts }] = show().agents;
+      assert.deepEqual({ files, parts }, { files: ['a.js'], parts: undefined });
+    });
+
+    it('refuses one part for several files', () => {
+      queueIssues('12');
+
+      assertFails(run('claim', '12', 'a.js', 'b.js', '--part', 'the parser'), /--part describes one file/);
+    });
+
     it('names exceptions to a folder in both directions', () => {
       queueIssues('12', '15', '18');
       save('claim', '12', 'src/ui');
@@ -140,6 +212,15 @@ describe('crush-the-backlog: run-state.js file claims integration tests', () => 
       assert.deepEqual(queuedFiles(), [['b.js'], ['a.js']]);
     });
 
+    it('forgets the part', () => {
+      queueIssues('12');
+      save('claim', '12', 'a.js', '--part', 'the parser');
+
+      save('release', '12', 'a.js');
+
+      assert.deepEqual(show().queue[0].parts, {});
+    });
+
     it('refuses a file that the issue has not claimed', () => {
       queueIssues('12');
 
@@ -186,6 +267,20 @@ describe('crush-the-backlog: run-state.js file claims integration tests', () => 
       );
 
       assert.equal(save('check-files'), CLEAN);
+    });
+
+    it('names the part that each owner of a shared file has', () => {
+      backlog.startIssue('issue-12', 'a.js');
+      backlog.startIssue('issue-15', 'a.js');
+      backlog.saveAgents(
+        backlog.agentOn('issue-12', { files: ['a.js'], parts: { 'a.js': 'the parser' } }),
+        backlog.agentOn('issue-15', { issues: [15] })
+      );
+
+      assert.equal(save('check-files'), [
+        'issue-15: a.js is owned by #12 (the parser)',
+        'issue-12: owns only part of a.js (the parser). Check its diff.'
+      ].join('\n'));
     });
 
     it('includes uncommitted and untracked files', () => {

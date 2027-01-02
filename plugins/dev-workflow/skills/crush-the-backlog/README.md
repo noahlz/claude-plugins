@@ -42,7 +42,7 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 
 **The run's state** – agents, queue, open decisions, test results and approvals – is saved by a script, so that it survives a compaction. A merge is refused unless an approval is saved for the branch's latest commit. Claude saves the approval itself, so this catches a missing or outdated approval, not a misunderstood one.
 
-**File owners:** each issue claims the files it will change. A script reports claims that conflict, and files that a branch changed without owning them.
+**File owners:** each issue claims the files it will change. A script reports claims that conflict, and files that a branch changed without owning them. Issues that change different parts of one file can share it, if each claim names its part. Claude checks in the diff that a branch kept to its part, because the script can't.
 
 **Permission prompts** appear in the agent's own session. Claude tells you which one to open: in the sidebar in Claude Desktop, or with `claude attach <id>` in the terminal.
 

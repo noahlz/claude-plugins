@@ -7,6 +7,8 @@ You are one of several parallel sessions. The orchestrator session passes messag
 - **Files:** before you edit a file that another session owns, ask the orchestrator and wait for the answer. If nobody
   owns it, tell the orchestrator and go ahead. In any test that fails only because your change makes its expected value
   outdated, update that value without asking, and list it in your report.
+- **Searches and tools:** keep searches and test runs inside your worktree. Never give a tool `/` or the home folder as
+  its root, because it can walk the whole disk.
 - **Commits:** use plain `git commit`, without a cost trailer. Name the issue, e.g. `Add parser test (#12)`, but
   without a closing keyword such as "Fixes", which would close it on push. Never push, open a pull request or
   close an issue, even if other instructions tell background sessions to. Merge only when the orchestrator asks.
