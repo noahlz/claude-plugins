@@ -262,6 +262,106 @@ describe('crush-the-backlog: test-merge.js integration tests', () => {
     });
   });
 
+  describe('check after an earlier pass', () => {
+    const CHECK = ['--check', 'echo run >> "$RUNS"'];
+    let issue;
+
+    beforeEach(() => {
+      issue = backlog.startIssue('issue-12');
+      backlog.runScript('unchecked-files.js', ['docs/**']);
+      mkdirSync(join(issue, 'docs'));
+    });
+
+    /** Test the merge again. Returns whether the checks ran. */
+    function runsChecks(args = CHECK, branches = ['issue-12']) {
+      create(branches);
+      const runs = join(temporary, 'runs');
+      rmSync(runs, { force: true });
+      const { exitCode, stderr } = run(['check', 'issue-12', ...args.map(arg => arg.replace('$RUNS', runs))]);
+      assert.equal(exitCode, 0, stderr);
+      return existsSync(runs);
+    }
+
+    it('carries the result over when only unchecked files changed', () => {
+      assert.ok(runsChecks());
+      backlog.commitFile('docs/guide.md', issue);
+
+      assert.ok(!runsChecks());
+    });
+
+    it('names the tested commit and the changed files', () => {
+      const tested = testMergeIn(create(), 'issue-12');
+      check('--check', 'true');
+      backlog.commitFile('docs/guide.md', issue);
+      create();
+
+      const { stdout } = check('--check', 'true');
+
+      assert.match(stdout, new RegExp(`carried over from ${tested}[^]*^docs/guide\\.md$`, 'm'));
+    });
+
+    it('runs the checks when another file changed too', () => {
+      runsChecks();
+      backlog.commitFile('docs/guide.md', issue);
+      backlog.commitFile('code.js', issue);
+
+      assert.ok(runsChecks());
+    });
+
+    it('runs the checks when the base brought in another file', () => {
+      runsChecks();
+      backlog.commitFile('docs/guide.md', issue);
+      backlog.commitFile('code.js');
+
+      assert.ok(runsChecks());
+    });
+
+    it('runs the checks when code was renamed to an unchecked file', () => {
+      runsChecks();
+      backlog.git(['mv', 'issue-12.txt', 'docs/issue-12.txt'], issue);
+      backlog.git(['commit', '-m', 'Move'], issue);
+
+      assert.ok(runsChecks());
+    });
+
+    it('runs the checks when no unchecked files are saved', () => {
+      backlog.git(['config', '--unset', 'crush-the-backlog.uncheckedFiles']);
+      runsChecks();
+      backlog.commitFile('docs/guide.md', issue);
+
+      assert.ok(runsChecks());
+    });
+
+    it('runs the checks when the commands differ', () => {
+      runsChecks();
+
+      assert.ok(runsChecks([...CHECK, '--check', 'true']));
+    });
+
+    it('runs the checks after a failure', () => {
+      create();
+      assert.equal(check('--check', 'exit 3').exitCode, 1);
+      backlog.commitFile('docs/guide.md', issue);
+      create();
+
+      assert.equal(check('--check', 'exit 3').exitCode, 1);
+    });
+
+    it('runs the checks again after remove', () => {
+      runsChecks();
+      run(['remove', 'issue-12']);
+
+      assert.ok(runsChecks());
+    });
+
+    it('compares the final results when several branches are tested together', () => {
+      backlog.startIssue('issue-15');
+      runsChecks(CHECK, ['issue-12', 'issue-15']);
+
+      assert.ok(runsChecks(CHECK, ['issue-12']));
+    });
+  });
+
   describe('remove', () => {
     it('removes the worktree, even with changes in it', () => {
       backlog.startIssue('issue-12');

@@ -32,9 +32,11 @@ Requires the [GitHub CLI](https://cli.github.com), Node.js 22+, git 2.38+ and, i
 
 **Issues without a known cause or solution** start with an investigation only. You then choose whether to build the solution in this run or leave the findings as a comment on the issue.
 
-**Feedback in an agent's session** works too, because the agent passes it on. If the branch changes after its merge was tested, the merge is tested again. The checks don't run again if only files that no check reads have changed, such as docs.
+**Feedback in an agent's session** works too, because the agent passes it on. If the branch changes after its merge was tested, the merge is tested again.
 
 **Full test runs** take turns, because several at once can cause false timeouts. A script holds a lock that all worktrees of the repository share.
+
+**Docs-only changes** don't repeat the checks. The first run in a repository asks which files no check reads, such as `docs/**`, and saves the answer in the repository's git config (`crush-the-backlog.uncheckedFiles`). If the same checks passed before and only those files changed since, a script carries the result over. To change the list, ask Claude to.
 
 **Cost tracking** is optional. The first run in a repository asks whether to record each branch's cost in its merge commit, unless your prompt already says so. The answer is saved in the repository's git config (`crush-the-backlog.trackCosts`) and used for later runs. To change it, add "track costs" or "no costs" to the prompt. Without cost tracking, the default branch is fast-forwarded to the merge commit that was tested.
 

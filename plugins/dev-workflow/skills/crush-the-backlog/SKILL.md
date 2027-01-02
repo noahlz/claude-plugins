@@ -55,6 +55,10 @@ Then settle the rest:
   project's instructions and config. Ask only for what is missing.
 - **Saved run:** run `node "${CLAUDE_SKILL_DIR}/scripts/run-state.js" show`. If it prints a run, ask the user whether to
   resume it. In a new run, don't start another agent on the issues of its unmerged branches.
+- **Files that no check reads:** run `node "${CLAUDE_SKILL_DIR}/scripts/unchecked-files.js"`. On `unset`, suggest globs
+  from the repository's root, such as `docs/**` or `**/*.md`, after you search the check commands, linters and tests for
+  ones that read such files. Save the user's choice by passing the globs, each in quotes, or `none`. If only these files
+  change after the checks passed, they don't run again.
 - **Costs:** cost tracking is optional. If the user's prompt says whether to track costs, save that with
   `node "${CLAUDE_SKILL_DIR}/scripts/cost-tracking.js" on` (or `off`) and don't ask. Otherwise run it without an
   argument. On `unset`, ask whether to record each branch's cost in its merge commit, and save the answer the same way.

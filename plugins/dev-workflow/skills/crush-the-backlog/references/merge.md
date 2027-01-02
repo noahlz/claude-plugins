@@ -18,14 +18,15 @@ checkout stays clean while the user decides:
 
    If it reports conflicts, resolve them in the worktree it names, stage the files with `git -C <worktree> add <files>`,
    and run `test-merge.js continue <branch>`.
-2. If an earlier test merge of this branch passed, see whether you can [carry over its result](#carry-over-a-passed-result).
-   Otherwise run the project's checks in a background Bash call, because they can outlast a foreground call:
+2. Run the project's checks in a background Bash call, because they can outlast a foreground call:
    ```bash
    node "<skill folder>/scripts/test-merge.js" check <branch> --setup '<install command>' --check '<command>' --check '<command>'
    ```
    Pass each check separately, without log redirects or `with-test-lock.js`, because the script handles both. Leave out
    `--setup` if the checks need no packages. If a check needs a server, start it, wait until it answers and stop it
-   within that one `--check`. See [If the Checks Don't Pass](#if-the-checks-dont-pass).
+   within that one `--check`. Use the same commands each time: the script carries over an earlier pass if only files that
+   no check reads have changed since. Don't decide that yourself. See
+   [If the Checks Don't Pass](#if-the-checks-dont-pass).
 
    If the branch shares a screen with one merged earlier, check that screen too, because a clean merge can still break it.
    Save the result:
@@ -33,8 +34,8 @@ checkout stays clean while the user decides:
    node "<skill folder>/scripts/run-state.js" tested <branch> --test-merge <test merge> --checks <passed|failed> --note '<results>'
    ```
    If something fails, send the problem to the agent and test again from 1 after its fix.
-3. Ask for approval of the merge as its own numbered item. Give the check results, including any carried over,
-   each conflict resolution and the choices the agent made alone.
+3. Ask for approval of the merge as its own numbered item. Give the check results, including any carried over, each
+   conflict resolution and the choices the agent made alone.
 4. Once the user has approved this merge, save the approval, then check that it still applies:
    ```bash
    node "<skill folder>/scripts/run-state.js" approve <branch> --test-merge <test merge>
@@ -67,26 +68,6 @@ Only when cost tracking is on:
 3. Check that the commit has a `Claude-Cost-Metrics` trailer with the branch's name. If not, tell the user that the
    branch's cost is missing and why, and include it in the final report.
 
-## Carry Over a Passed Result
-
-After a small change such as a docs-only commit, the new test merge may not need the checks again. Always create it,
-because `prepare-merge.js` needs one with the branch's latest commit. Take the earlier test merge from
-`run-state.js show` before you save a new result, and compare the two:
-
-```bash
-git diff --no-renames --name-only <old test merge> <new test merge>
-```
-
-- **No check reads any listed file, or none is listed:** don't run the checks. Save the result:
-  ```bash
-  node "<skill folder>/scripts/run-state.js" tested <branch> --test-merge <new test merge> --checks passed --note 'carried over from <old test merge>, only <files> differ'
-  ```
-- **Anything else, or you aren't sure:** run the checks. The list also shows what the default branch brought in. A
-  Markdown linter, a docs build or a test can read docs, so look at the check commands and search the tests for the
-  file's name and folder.
-
-Never carry over a failed result, even if the user accepted it.
-
 ## If the Checks Don't Pass
 
 - **Exit code 75:** it gave up waiting for the test lock and the checks didn't run. Ask the user whether to keep waiting
@@ -109,8 +90,7 @@ final result is tested, so a merge commit in between could be broken. If the use
 - Pass all branches to one `test-merge.js create <branch> <branch> ...`, in merge order. It prints a test merge for each.
   For `continue`, `check` and `remove`, pass only the first branch.
 - The checks run on the final result. Save it with `run-state.js tested` for each branch. If they fail, find the branch
-  that causes it and test again without it. To [carry over a result](#carry-over-a-passed-result), compare the last test
-  merge of each run, because the checks ran only on that one.
+  that causes it and test again without it.
 - Ask for one approval per branch. If the user leaves out or reorders a branch, test again, because that result is
   untested.
 - Do the real merges in the same order, each with its own test merge. Remove the throwaway worktree after the last one.

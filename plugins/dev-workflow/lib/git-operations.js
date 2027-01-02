@@ -126,6 +126,7 @@ export function listWorktrees(options = {}) {
 }
 
 const COST_TRACKING_KEY = 'crush-the-backlog.trackCosts';
+const UNCHECKED_FILES_KEY = 'crush-the-backlog.uncheckedFiles';
 
 /**
  * Whether crush-the-backlog records costs in this repository. Kept in the repository's git config, which all
@@ -150,6 +151,29 @@ export function getCostTracking(options = {}) {
 export function setCostTracking(enabled, options = {}) {
   const result = execGit(['config', '--local', COST_TRACKING_KEY, String(enabled)], options);
   if (result.exitCode !== 0) throw new Error(`Could not save ${COST_TRACKING_KEY}: ${result.stderr.trim()}`);
+}
+
+/**
+ * The files that none of the project's checks read, as globs from the repository's root. Kept like the cost setting.
+ * @param {Object} options - { cwd }
+ * @returns {string[]|null} null when the user hasn't chosen yet
+ * @throws {Error} outside a repository
+ */
+export function getUncheckedFiles(options = {}) {
+  const result = execGit(['config', '--local', '--get', UNCHECKED_FILES_KEY], options);
+  if (result.exitCode === 0) return result.stdout.split('\n').filter(Boolean);
+  if (result.exitCode === 1) return null;
+  throw new Error(`Could not read ${UNCHECKED_FILES_KEY}: ${result.stderr.trim()}`);
+}
+
+/**
+ * @param {string[]} globs
+ * @param {Object} options - { cwd }
+ * @throws {Error} when git can't write the setting
+ */
+export function setUncheckedFiles(globs, options = {}) {
+  const result = execGit(['config', '--local', UNCHECKED_FILES_KEY, globs.join('\n')], options);
+  if (result.exitCode !== 0) throw new Error(`Could not save ${UNCHECKED_FILES_KEY}: ${result.stderr.trim()}`);
 }
 
 /**

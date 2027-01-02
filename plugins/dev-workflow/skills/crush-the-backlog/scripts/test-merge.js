@@ -11,6 +11,10 @@
 //   worktree/   the throwaway worktree
 //   merge.json  what is being merged
 //   logs/       one log per check
+//   passed.json the last commit on which all checks passed, and their commands. `create` keeps it.
+//
+// `check` doesn't run the checks if the same commands passed before and since then only files changed that no check
+// reads, as saved by unchecked-files.js. To run them anyway, use `remove` and `create` first.
 //
 // `create` uses the base branch and issue numbers that run-state.js saved.
 //
@@ -24,7 +28,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { execGit, getRepoRoot, listWorktrees, resolveCommit } from '../../../lib/git-operations.js';
+import { execGit, getRepoRoot, getUncheckedFiles, listWorktrees, resolveCommit } from '../../../lib/git-operations.js';
 import { findAgent, readState } from '../../../lib/run-state.js';
 
 const LOCK_SCRIPT = fileURLToPath(new URL('./with-test-lock.js', import.meta.url));
@@ -71,7 +75,8 @@ function locate(branch) {
     folder,
     worktree: path.join(folder, 'worktree'),
     mergeFile: path.join(folder, 'merge.json'),
-    logs: path.join(folder, 'logs')
+    logs: path.join(folder, 'logs'),
+    passedFile: path.join(folder, 'passed.json')
   };
 }
 
@@ -81,6 +86,15 @@ function open(branch) {
     return { ...location, ...JSON.parse(readFileSync(location.mergeFile, 'utf8')) };
   } catch (error) {
     if (error.code === 'ENOENT') throw new Error(`No test merge for ${branch}. Run create first.`);
+    throw error;
+  }
+}
+
+function readPassed({ passedFile }) {
+  try {
+    return JSON.parse(readFileSync(passedFile, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
     throw error;
   }
 }
@@ -146,8 +160,10 @@ function create(branches, { base = readState()?.base, trailer: trailers = [] }) 
   }
 
   const location = locate(branches[0]);
+  const passed = readPassed(location);
   discard(location);
   mkdirSync(location.folder, { recursive: true });
+  if (passed) writeFileSync(location.passedFile, JSON.stringify(passed));
   git(process.cwd(), 'worktree', 'add', '--detach', location.worktree, baseCommit);
   const merge = { base, baseCommit, branches, trailers };
   writeFileSync(location.mergeFile, JSON.stringify(merge));
@@ -183,6 +199,31 @@ function describeResult(command, exitCode, log) {
   return [`FAILED (exit code ${exitCode}): ${command}`, `Log: ${log}`, ...tail.map(line => `  ${line}`)].join('\n');
 }
 
+/**
+ * Why the checks don't need to run on `commit`.
+ *
+ * Compares with the commit that the checks ran on, never with one that was itself skipped, so that changes add up.
+ *
+ * @returns {string|null} null when they have to run
+ */
+function findCarriedResult(merge, commit, commands) {
+  const passed = readPassed(merge);
+  if (!passed || JSON.stringify(passed.commands) !== JSON.stringify(commands)) return null;
+  // Git may have deleted it, because no branch holds a test merge
+  if (!resolveCommit(passed.commit)) return null;
+
+  // Without rename detection, code that was renamed to an unchecked file still counts as deleted
+  const listChanges = (...pathspecs) =>
+    git(merge.worktree, 'diff', '--no-renames', '--name-only', passed.commit, commit, '--', '.', ...pathspecs);
+  const unchecked = (getUncheckedFiles() ?? []).map(glob => `:(exclude,glob)${glob}`);
+  if (listChanges(...unchecked)) return null;
+  const changes = listChanges();
+  return [
+    `Checks passed, carried over from ${passed.commit}. They did not run again.`,
+    changes ? `Changed since then, but read by no check:\n${changes}` : 'No file changed since then.'
+  ].join('\n');
+}
+
 function check([branch], { setup, check: checks = [], wait }) {
   if (checks.length === 0) throw new Error('Missing --check');
   const merge = open(branch);
@@ -190,6 +231,11 @@ function check([branch], { setup, check: checks = [], wait }) {
   if (isMerging(worktree) || listMerges(merge).length !== branches.length) {
     throw new Error(`The merge in ${worktree} is not finished`);
   }
+  const commit = listMerges(merge).at(-1);
+  const commands = { setup: setup ?? null, checks };
+  const carried = findCarriedResult(merge, commit, commands);
+  if (carried) return [describe(merge), carried].join('\n');
+
   rmSync(logs, { recursive: true, force: true });
   mkdirSync(logs);
 
@@ -217,6 +263,7 @@ function check([branch], { setup, check: checks = [], wait }) {
     return { command, exitCode: Number(readFileSync(`${file}.exit`, 'utf8')), log: `${file}.log` };
   });
   if (results.some(({ exitCode }) => exitCode !== 0)) process.exitCode = 1;
+  else writeFileSync(merge.passedFile, JSON.stringify({ commit, commands }));
   const changed = git(worktree, 'status', '--short');
   return [
     describe(merge),
