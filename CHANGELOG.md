@@ -6,6 +6,7 @@
 - Added: `crush-the-backlog` records which issue owns which files, reports conflicting claims, and finds files that a branch changed without owning them (#80)
 - Added: `crush-the-backlog` checks the default branch, uncommitted changes, the ignored worktree folder and leftover worktrees with one script (#80)
 - Added: `crush-the-backlog` creates, checks and removes its throwaway test merges with one script, instead of working out the git commands each time
+- Changed: `dev-workflow` needs Node.js 24 or newer, instead of 22
 - Changed: agents in `crush-the-backlog` take turns with full test runs, using a lock that all worktrees of the repository share, because several at once can cause false timeouts (#74)
 - Changed: `crush-the-backlog` agents accept feedback in their own session and pass it on, and a merge is tested again if its branch changed after the test (#74)
 - Changed: cost tracking in `crush-the-backlog` is optional – add "track costs" or "no costs" to the prompt, or it asks once and saves the answer for the repository (#75)

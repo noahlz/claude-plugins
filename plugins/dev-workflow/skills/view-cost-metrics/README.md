@@ -25,4 +25,4 @@ See [commit-with-costs](../commit-with-costs/README.md#cost-method) for how cost
 
 ## Requirements
 
-Node.js 22+. The plugin installs [genai-prices](https://github.com/pydantic/genai-prices), which calculates the costs.
+Node.js 24+. The plugin installs [genai-prices](https://github.com/pydantic/genai-prices), which calculates the costs.

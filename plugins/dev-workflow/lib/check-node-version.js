@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 
-// Checks that Node.js >= 22 is installed.
+// Checks that Node.js >= 24 is installed.
 // Always exits 0 — output content is read by the skill preprocessor, not the exit code.
 // Prints "✓ Node.js vX.Y.Z" on success, or an ERROR message if the requirement is not met.
 
-const version = process.version; // e.g. "v22.1.0"
+const version = process.version; // e.g. "v24.1.0"
 const major = parseInt(version.slice(1), 10);
 
-if (major >= 22) {
+if (major >= 24) {
   console.log(`✓ Node.js ${version}`);
   process.exit(0);
 } else {
-  console.log(`ERROR: Node.js 22+ required (found: ${version}). Install: https://nodejs.org/`);
+  console.log(`ERROR: Node.js 24+ required (found: ${version}). Install: https://nodejs.org/`);
   process.exit(0);
 }
