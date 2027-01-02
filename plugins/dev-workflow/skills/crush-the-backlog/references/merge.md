@@ -24,7 +24,9 @@ checkout stays clean while the user decides:
    ```
    Pass each check separately, without log redirects or `with-test-lock.js`, because the script handles both. Leave out
    `--setup` if the checks need no packages. If a check needs a server, start it, wait until it answers and stop it
-   within that one `--check`. See [If the Checks Don't Pass](#if-the-checks-dont-pass).
+   within that one `--check`. Use the same commands each time: the script carries over an earlier pass if only files that
+   no check reads have changed since. Don't decide that yourself. See
+   [If the Checks Don't Pass](#if-the-checks-dont-pass).
 
    If the branch shares a screen with one merged earlier, check that screen too, because a clean merge can still break it.
    Save the result:
@@ -32,8 +34,8 @@ checkout stays clean while the user decides:
    node "<skill folder>/scripts/run-state.js" tested <branch> --test-merge <test merge> --checks <passed|failed> --note '<results>'
    ```
    If something fails, send the problem to the agent and test again from 1 after its fix.
-3. Ask for approval of the merge as its own numbered item. Give the check results, each conflict resolution and the
-   choices the agent made alone.
+3. Ask for approval of the merge as its own numbered item. Give the check results, including any carried over, each
+   conflict resolution and the choices the agent made alone.
 4. Once the user has approved this merge, save the approval, then check that it still applies:
    ```bash
    node "<skill folder>/scripts/run-state.js" approve <branch> --test-merge <test merge>
